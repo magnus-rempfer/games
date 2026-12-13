@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>xAuto</title>
+  <style>
+    :root { --bg:#1b2430; --panel:#243447; --text:#f4f7fb; --accent:#ffd54a; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: Arial, sans-serif; background:linear-gradient(180deg,#111821,#1b2430); color:var(--text); display:flex; min-height:100vh; align-items:center; justify-content:center; }
+    .wrap { width:min(980px,96vw); padding:16px; }
+    h1 { margin:0 0 8px; font-size:2rem; }
+    .info { background:var(--panel); padding:12px 14px; border-radius:12px; margin-bottom:12px; line-height:1.4; }
+    canvas { width:100%; max-width:900px; background:#3a7d44; border:4px solid #f4f7fb; border-radius:12px; display:block; margin:0 auto; }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    button { background:var(--accent); color:#222; border:none; padding:10px 14px; border-radius:10px; font-size:1rem; cursor:pointer; font-weight:bold; }
+    button:hover { filter:brightness(1.05); }
+    .status { margin-left:auto; font-weight:bold; }
+    @media (max-width:700px){ .status{margin-left:0;width:100%;} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🏎️ xAuto</h1>
+    <div class="info">
+      Steuere mit <b>Pfeiltasten</b> oder <b>WASD</b>. Fahre zur <b>gelben Zielflagge</b>.<br>
+      Schieße mit <b>I</b> (hoch), <b>J</b> (links), <b>K</b> (runter), <b>L</b> (rechts).<br>
+      Pass auf: <b>Rote Stacheln</b>, <b>schwarze Löcher</b> und <b>Kugeln</b> sind gefährlich! <b>Öl</b> macht dein Auto rutschig.
+    </div>
+    <canvas id="game" width="900" height="560"></canvas>
+    <div class="bar">
+      <button id="restart">Level neu starten</button>
+      <button id="next" style="display:none;">Nächstes Level</button>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const restartBtn = document.getElementById('restart');
+const nextBtn = document.getElementById('next');
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const levels = [
+  {
+    name: 'Level 1: Erste Runde',
+    start: {x:80, y:280, a:0},
+    finish: {x:790, y:240, w:60, h:80},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:170,w:760,h:30},{x:110,y:360,w:760,h:30}
+    ],
+    obstacles: [{x:350,y:210,w:40,h:60}],
+    traps: [
+      {type:'oil', x:450,y:230,w:70,h:90}
+    ]
+  },
+  {
+    name: 'Level 2: Zickzack',
+    start: {x:80, y:460, a:0},
+    finish: {x:790, y:60, w:70, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:380,w:680,h:30},{x:190,y:230,w:680,h:30},{x:30,y:100,w:680,h:30}
+    ],
+    obstacles: [],
+    traps: [
+      {type:'oil', x:500,y:150,w:80,h:60}
+    ]
+  },
+  {
+    name: 'Level 3: Slalom',
+    start: {x:70, y:280, a:0},
+    finish: {x:800, y:245, w:60, h:70},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:150,w:840,h:25},{x:30,y:385,w:840,h:25}
+    ],
+    obstacles: [
+      {x:220,y:175,w:30,h:60},{x:430,y:175,w:30,h:60},{x:640,y:175,w:30,h:60}
+    ],
+    traps: [
+      {type:'oil', x:540,y:220,w:60,h:120}
+    ]
+  },
+  {
+    name: 'Level 4: Enge Kurven',
+    start: {x:70, y:480, a:-Math.PI/2},
+    finish: {x:760, y:440, w:80, h:70},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:150,y:30,w:30,h:380},{x:300,y:150,w:30,h:380},{x:450,y:30,w:30,h:380},
+      {x:600,y:150,w:30,h:380},{x:730,y:30,w:30,h:320}
+    ],
+    obstacles: [],
+    traps: [
+      {type:'oil', x:330,y:430,w:80,h:50}
+    ]
+  },
+  {
+    name: 'Level 5: Fallen-Parcours',
+    start: {x:60, y:280, a:0},
+    finish: {x:810, y:40, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:350,w:180,h:25},{x:260,y:200,w:25,h:330},{x:260,y:200,w:180,h:25},
+      {x:415,y:80,w:25,h:145},{x:415,y:80,w:260,h:25},{x:650,y:80,w:25,h:300},
+      {x:500,y:355,w:175,h:25},{x:500,y:355,w:25,h:120},{x:720,y:180,w:150,h:25}
+    ],
+    obstacles: [{x:140,y:420,w:35,h:35},{x:330,y:120,w:35,h:35}],
+    traps: [
+      {type:'oil', x:560,y:130,w:60,h:60},
+      {type:'hole', x:560,y:270,w:45,h:45},
+      {type:'spike', x:760,y:260,w:35,h:60}
+    ]
+  },
+  {
+    name: 'Level 6: Meister-Parcours',
+    start: {x:60, y:480, a:-Math.PI/2},
+    finish: {x:800, y:60, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:120,y:120,w:30,h:410},{x:120,y:120,w:200,h:30},{x:290,y:120,w:30,h:220},
+      {x:290,y:310,w:220,h:30},{x:480,y:120,w:30,h:190},{x:480,y:120,w:180,h:30},
+      {x:630,y:120,w:30,h:300},{x:630,y:390,w:140,h:30},{x:740,y:220,w:30,h:170}
+    ],
+    obstacles: [{x:190,y:430,w:40,h:40},{x:360,y:200,w:40,h:40}],
+    traps: [
+      {type:'oil', x:180,y:180,w:80,h:80},
+      {type:'spike', x:360,y:370,w:80,h:30},
+      {type:'hole', x:540,y:180,w:50,h:50}
+    ]
+  },
+  {
+    name: 'Level 7: Pistolen-Parcours',
+    start: {x:70, y:280, a:0},
+    finish: {x:800, y:245, w:60, h:70},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:170,w:840,h:25},{x:30,y:365,w:840,h:25}
+    ],
+    obstacles: [{x:300,y:200,w:30,h:60},{x:550,y:300,w:30,h:60}],
+    traps: [{type:'oil', x:420,y:220,w:60,h:120}],
+    shooters: [
+      {x:200,y:130,w:30,h:30, dir:'down', rate:90},
+      {x:450,y:400,w:30,h:30, dir:'up', rate:100},
+      {x:680,y:130,w:30,h:30, dir:'down', rate:85}
+    ]
+  },
+  {
+    name: 'Level 8: Zwei Pistolen',
+    start: {x:70, y:460, a:0},
+    finish: {x:800, y:60, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:360,w:650,h:25},{x:220,y:220,w:650,h:25}
+    ],
+    obstacles: [{x:300,y:390,w:35,h:60}],
+    traps: [{type:'oil', x:520,y:260,w:70,h:60}],
+    shooters: [
+      {x:150,y:320,w:30,h:30, dir:'right', rate:90},
+      {x:700,y:180,w:30,h:30, dir:'left', rate:95}
+    ]
+  },
+  {
+    name: 'Level 9: Pistolen-Chaos',
+    start: {x:70, y:280, a:0},
+    finish: {x:810, y:250, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:180,w:840,h:20},{x:30,y:360,w:840,h:20}
+    ],
+    obstacles: [{x:250,y:200,w:25,h:60},{x:500,y:300,w:25,h:60}],
+    traps: [{type:'spike', x:650,y:210,w:40,h:40}],
+    shooters: [
+      {x:180,y:140,w:30,h:30, dir:'down', rate:85},
+      {x:380,y:390,w:30,h:30, dir:'up', rate:90},
+      {x:580,y:140,w:30,h:30, dir:'down', rate:85},
+      {x:740,y:390,w:30,h:30, dir:'up', rate:95}
+    ]
+  },
+  {
+    name: 'Level 10: Turbo-Pistolen',
+    start: {x:60, y:470, a:-Math.PI/2},
+    finish: {x:810, y:60, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:140,y:120,w:30,h:320},{x:300,y:30,w:30,h:320},{x:460,y:210,w:30,h:320},
+      {x:620,y:30,w:30,h:320},{x:760,y:120,w:30,h:230}
+    ],
+    obstacles: [],
+    traps: [{type:'oil', x:200,y:450,w:60,h:50}],
+    shooters: [
+      {x:70,y:200,w:30,h:30, dir:'right', rate:85},
+      {x:360,y:120,w:30,h:30, dir:'down', rate:95},
+      {x:520,y:450,w:30,h:30, dir:'up', rate:85},
+      {x:680,y:380,w:30,h:30, dir:'left', rate:90}
+    ]
+  },
+  {
+    name: 'Level 11: Fallen und Pistolen',
+    start: {x:70, y:280, a:0},
+    finish: {x:800, y:245, w:60, h:70},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:160,w:840,h:25},{x:30,y:375,w:840,h:25}
+    ],
+    obstacles: [{x:350,y:190,w:30,h:70}],
+    traps: [
+      {type:'spike', x:500,y:290,w:40,h:40},
+      {type:'oil', x:620,y:210,w:60,h:120}
+    ],
+    shooters: [
+      {x:220,y:120,w:30,h:30, dir:'down', rate:95},
+      {x:720,y:410,w:30,h:30, dir:'up', rate:95}
+    ]
+  },
+  {
+    name: 'Level 12: Finale',
+    start: {x:60, y:470, a:0},
+    finish: {x:810, y:50, w:60, h:60},
+    walls: [
+      {x:0,y:0,w:900,h:30},{x:0,y:530,w:900,h:30},{x:0,y:0,w:30,h:560},{x:870,y:0,w:30,h:560},
+      {x:30,y:390,w:600,h:25},{x:270,y:250,w:600,h:25},{x:30,y:120,w:600,h:25}
+    ],
+    obstacles: [{x:150,y:430,w:35,h:50}],
+    traps: [
+      {type:'oil', x:400,y:420,w:70,h:60},
+      {type:'hole', x:500,y:150,w:40,h:40}
+    ],
+    shooters: [
+      {x:200,y:350,w:30,h:30, dir:'right', rate:100},
+      {x:700,y:210,w:30,h:30, dir:'left', rate:100},
+      {x:450,y:80,w:30,h:30, dir:'down', rate:110}
+    ]
+  }
+];
+
+let levelIndex = 0;
+let car, won, crashed, message, bullets, shooterTimers, playerBullets, shootCooldown;
+let originalLevels;
+
+function resetLevel() {
+  const L = levels[levelIndex];
+  L.shooters = originalLevels[levelIndex].shooters ? JSON.parse(JSON.stringify(originalLevels[levelIndex].shooters)) : [];
+  car = { x: L.start.x, y: L.start.y, a: L.start.a, speed: 0, w: 34, h: 20 };
+  won = false; crashed = false; message = '';
+  bullets = [];
+  playerBullets = [];
+  shootCooldown = 0;
+  shooterTimers = (L.shooters || []).map(s => s.rate || 80);
+  nextBtn.style.display = 'none';
+}
+
+function carPoly() {
+  const c = Math.cos(car.a), s = Math.sin(car.a);
+  const hw = car.w / 2, hh = car.h / 2;
+  const pts = [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];
+  return pts.map(([px,py]) => ({ x: car.x + px*c - py*s, y: car.y + px*s + py*c }));
+}
+
+function pointInRect(p, r) {
+  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+}
+
+function carHitsRect(r) {
+  const pts = carPoly();
+  if (pts.some(p => pointInRect(p, r))) return true;
+  const corners = [{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:r.x,y:r.y+r.h}];
+  const minX = Math.min(...pts.map(p=>p.x)), maxX = Math.max(...pts.map(p=>p.x));
+  const minY = Math.min(...pts.map(p=>p.y)), maxY = Math.max(...pts.map(p=>p.y));
+  return corners.some(p => p.x>=minX && p.x<=maxX && p.y>=minY && p.y<=maxY);
+}
+
+function update() {
+  if (won || crashed) return;
+  const L = levels[levelIndex];
+
+  (L.shooters || []).forEach((s, i) => {
+    shooterTimers[i]--;
+    if (shooterTimers[i] <= 0) {
+      shooterTimers[i] = s.rate || 80;
+      const dir = s.dir || 'right';
+      const vx = dir === 'right' ? 3 : dir === 'left' ? -3 : 0;
+      const vy = dir === 'down' ? 3 : dir === 'up' ? -3 : 0;
+      bullets.push({ x: s.x + s.w/2, y: s.y + s.h/2, vx, vy, r: 5 });
+    }
+  });
+  bullets.forEach(b => { b.x += b.vx; b.y += b.vy; });
+  bullets = bullets.filter(b => b.x > -20 && b.x < 920 && b.y > -20 && b.y < 580);
+
+  if (shootCooldown > 0) shootCooldown--;
+  const shootDir = keys['i'] ? {vx:0,vy:-4} : keys['k'] ? {vx:0,vy:4} : keys['j'] ? {vx:-4,vy:0} : keys['l'] ? {vx:4,vy:0} : null;
+  if (shootDir && shootCooldown === 0) {
+    playerBullets.push({ x: car.x, y: car.y, vx: shootDir.vx, vy: shootDir.vy, r: 5 });
+    shootCooldown = 18;
+  }
+  playerBullets.forEach(b => { b.x += b.vx; b.y += b.vy; });
+  playerBullets = playerBullets.filter(b => b.x > -20 && b.x < 920 && b.y > -20 && b.y < 580);
+  let onOil = false;
+  for (const t of (L.traps || [])) {
+    if (carHitsRect(t) && t.type === 'oil') onOil = true;
+  }
+
+  const up = keys['arrowup'] || keys['w'];
+  const down = keys['arrowdown'] || keys['s'];
+  const left = keys['arrowleft'] || keys['a'];
+  const right = keys['arrowright'] || keys['d'];
+  const grip = onOil ? 0.7 : 1;
+
+  if (up) car.speed += 0.12;
+  if (down) car.speed -= 0.1;
+  car.speed *= onOil ? 0.99 : 0.97;
+  if (!up && !down && Math.abs(car.speed) < 0.08) car.speed = 0;
+  car.speed = Math.max(-1.5, Math.min(2.8, car.speed));
+
+  if (Math.abs(car.speed) > 0.05) {
+    const turn = 0.035 * grip * (car.speed > 0 ? 1 : -1);
+    if (left) car.a -= turn * Math.min(Math.abs(car.speed), 2.5);
+    if (right) car.a += turn * Math.min(Math.abs(car.speed), 2.5);
+  }
+
+  car.x += Math.cos(car.a) * car.speed;
+  car.y += Math.sin(car.a) * car.speed;
+
+  for (const w of [...L.walls, ...(L.obstacles || [])]) {
+    if (carHitsRect(w)) { crashed = true; message = '💥 Krach! Drücke "Level neu starten".'; return; }
+  }
+  for (const t of (L.traps || [])) {
+    if (carHitsRect(t)) {
+      if (t.type === 'spike') { crashed = true; message = '🟥 Aua! Stacheln! Drücke "Level neu starten".'; return; }
+      if (t.type === 'hole') { crashed = true; message = '🕳️ Oh nein! Ins Loch gefallen! Drücke "Level neu starten".'; return; }
+    }
+  }
+  for (const b of bullets) {
+    const pts = carPoly();
+    if (pts.some(p => (p.x-b.x)*(p.x-b.x) + (p.y-b.y)*(p.y-b.y) < b.r*b.r)) {
+      crashed = true; message = '💥 Getroffen! Drücke "Level neu starten".'; return;
+    }
+  }
+  // player bullets can destroy shooters
+  for (let bi = playerBullets.length - 1; bi >= 0; bi--) {
+    const b = playerBullets[bi];
+    let hit = false;
+    for (let si = (L.shooters || []).length - 1; si >= 0; si--) {
+      const s = L.shooters[si];
+      if (b.x > s.x && b.x < s.x+s.w && b.y > s.y && b.y < s.y+s.h) {
+        L.shooters.splice(si, 1);
+        shooterTimers.splice(si, 1);
+        hit = true;
+        break;
+      }
+    }
+    if (hit) playerBullets.splice(bi, 1);
+  }
+  if (carHitsRect(L.finish)) {
+    won = true;
+    if (levelIndex < levels.length - 1) {
+      message = '🎉 Geschafft! Weiter zum nächsten Level!';
+      nextBtn.style.display = 'inline-block';
+    } else {
+      message = '🏆 Super! Du hast alle Levels geschafft!';
+    }
+  } else if (onOil) {
+    message = '⚠️ Öl! Dein Auto rutscht!';
+  } else {
+    message = '';
+  }
+}
+
+function drawRect(r, fill, stroke) {
+  ctx.fillStyle = fill; ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (stroke) { ctx.strokeStyle = stroke; ctx.strokeRect(r.x, r.y, r.w, r.h); }
+}
+
+function drawTrap(t) {
+  if (t.type === 'spike') {
+    ctx.fillStyle = '#c62828';
+    ctx.fillRect(t.x, t.y, t.w, t.h);
+    ctx.fillStyle = '#ffebee';
+    const spikes = Math.max(3, Math.floor(t.w / 12));
+    for (let i=0; i<spikes; i++) {
+      const sx = t.x + i * (t.w/spikes);
+      ctx.beginPath();
+      ctx.moveTo(sx+2, t.y+t.h-2);
+      ctx.lineTo(sx + t.w/spikes/2, t.y+2);
+      ctx.lineTo(sx + t.w/spikes-2, t.y+t.h-2);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (t.type === 'hole') {
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.ellipse(t.x+t.w/2, t.y+t.h/2, t.w/2, t.h/2, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = '#555'; ctx.stroke();
+  } else if (t.type === 'oil') {
+    ctx.fillStyle = 'rgba(40,40,50,0.75)';
+    ctx.beginPath();
+    ctx.ellipse(t.x+t.w/2, t.y+t.h/2, t.w/2, t.h/2, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(180,180,255,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(t.x+t.w*0.35, t.y+t.h*0.35, t.w*0.15, t.h*0.1, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function draw() {
+  const L = levels[levelIndex];
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#4b8f52';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  for (let i=0; i<120; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
+    ctx.fillRect((i*73)%900, (i*41)%560, 18, 18);
+  }
+
+  drawRect(L.finish, '#ffd54a', '#fff');
+  ctx.fillStyle = '#222'; ctx.font = 'bold 18px Arial';
+  ctx.fillText('ZIEL', L.finish.x + 8, L.finish.y + L.finish.h/2 + 6);
+
+  (L.traps||[]).forEach(drawTrap);
+  L.walls.forEach(w => drawRect(w, '#8d949b', '#dfe5eb'));
+  (L.obstacles||[]).forEach(o => drawRect(o, '#d95f5f', '#fff'));
+  (L.shooters||[]).forEach(s => {
+    drawRect(s, '#444', '#fff');
+    ctx.fillStyle = '#ffd54a';
+    if (s.dir === 'right') ctx.fillRect(s.x+s.w, s.y+s.h/2-4, 12, 8);
+    if (s.dir === 'left') ctx.fillRect(s.x-12, s.y+s.h/2-4, 12, 8);
+    if (s.dir === 'down') ctx.fillRect(s.x+s.w/2-4, s.y+s.h, 8, 12);
+    if (s.dir === 'up') ctx.fillRect(s.x+s.w/2-4, s.y-12, 8, 12);
+  });
+  bullets.forEach(b => {
+    ctx.fillStyle = '#ff5722';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fill();
+  });
+  playerBullets.forEach(b => {
+    ctx.fillStyle = '#00e5ff';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fill();
+  });
+
+  ctx.save();
+  ctx.translate(car.x, car.y);
+  ctx.rotate(car.a);
+  ctx.fillStyle = '#1e88e5';
+  ctx.fillRect(-car.w/2, -car.h/2, car.w, car.h);
+  ctx.fillStyle = '#bbdefb';
+  ctx.fillRect(-2, -car.h/2+3, 12, car.h-6);
+  ctx.fillStyle = '#111';
+  [[-car.w/2+2,-car.h/2-2],[car.w/2-10,-car.h/2-2],[-car.w/2+2,car.h/2-1],[car.w/2-10,car.h/2-1]].forEach(([x,y])=>ctx.fillRect(x,y,8,3));
+  ctx.fillStyle = '#ffd54a';
+  ctx.fillRect(car.w/2-3, -6, 3, 4); ctx.fillRect(car.w/2-3, 2, 3, 4);
+  ctx.restore();
+
+  statusEl.textContent = `${L.name} | Tempo: ${Math.abs(car.speed).toFixed(1)} ${message ? ' | ' + message : ''}`;
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+restartBtn.addEventListener('click', resetLevel);
+nextBtn.addEventListener('click', () => { if (levelIndex < levels.length - 1) { levelIndex++; resetLevel(); } });
+
+originalLevels = JSON.parse(JSON.stringify(levels));
+resetLevel(); loop();
+</script>
+</body>
+</html>

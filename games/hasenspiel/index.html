@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hasenspiel</title>
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#dff3d8; display:flex; justify-content:center; align-items:center; min-height:100vh; }
+    .wrap { width:min(760px,95vw); }
+    h1 { margin:0 0 8px; color:#2f6b2f; }
+    .info { background:#fff; padding:10px 12px; border-radius:10px; margin-bottom:10px; }
+    canvas { width:100%; max-width:720px; background:#8fd18f; border:4px solid #4b7a3f; border-radius:12px; display:block; }
+    .bar { margin-top:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    button { background:#ffd54a; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; cursor:pointer; }
+    #status { font-weight:bold; color:#2f6b2f; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🐰 Hasenspiel</h1>
+    <div class="info">Bewege den <b>Fuchs</b> mit den <b>Pfeiltasten</b> oder <b>WASD</b>. Fange den Hasen, bevor er alle <b>Karotten</b> sammelt!</div>
+    <canvas id="game" width="720" height="480"></canvas>
+    <div class="bar">
+      <button id="restart">Neu starten</button>
+      <div id="status"></div>
+    </div>
+  </div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const restartBtn = document.getElementById('restart');
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(['arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase())) e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k]=false; });
+
+let rabbit, carrots, fox, score, won, lost;
+function reset() {
+  rabbit = { x: 60, y: 240, r: 18, speed: 2.1 };
+  carrots = [
+    {x:150,y:80,got:false},{x:350,y:120,got:false},{x:560,y:90,got:false},
+    {x:200,y:350,got:false},{x:420,y:380,got:false},{x:620,y:320,got:false}
+  ];
+  fox = { x: 640, y: 400, r: 20, speed: 3.2 };
+  score = 0; won = false; lost = false;
+}
+function update() {
+  if (won || lost) return;
+  let fdx=0, fdy=0;
+  if (keys['arrowup']||keys['w']) fdy -= fox.speed;
+  if (keys['arrowdown']||keys['s']) fdy += fox.speed;
+  if (keys['arrowleft']||keys['a']) fdx -= fox.speed;
+  if (keys['arrowright']||keys['d']) fdx += fox.speed;
+  fox.x = Math.max(fox.r, Math.min(canvas.width-fox.r, fox.x+fdx));
+  fox.y = Math.max(fox.r, Math.min(canvas.height-fox.r, fox.y+fdy));
+
+  // rabbit moves to nearest carrot
+  let target = carrots.find(c => !c.got);
+  if (target) {
+    let best = target, bestD = Math.hypot(target.x-rabbit.x, target.y-rabbit.y);
+    carrots.forEach(c => { if(!c.got){ const d=Math.hypot(c.x-rabbit.x,c.y-rabbit.y); if(d<bestD){bestD=d; best=c;} } });
+    const ang = Math.atan2(best.y-rabbit.y, best.x-rabbit.x);
+    rabbit.x += Math.cos(ang) * rabbit.speed;
+    rabbit.y += Math.sin(ang) * rabbit.speed;
+  }
+  rabbit.x = Math.max(rabbit.r, Math.min(canvas.width-rabbit.r, rabbit.x));
+  rabbit.y = Math.max(rabbit.r, Math.min(canvas.height-rabbit.r, rabbit.y));
+
+  carrots.forEach(c => {
+    if (!c.got && Math.hypot(rabbit.x-c.x, rabbit.y-c.y) < rabbit.r+12) { c.got=true; score++; }
+  });
+  if (carrots.every(c=>c.got)) lost = true; // rabbit got all carrots, fox loses
+  if (Math.hypot(rabbit.x-fox.x, rabbit.y-fox.y) < rabbit.r+fox.r-4) won = true; // fox caught rabbit
+}
+function drawCarrot(c) {
+  ctx.fillStyle = '#ff8c00';
+  ctx.beginPath(); ctx.moveTo(c.x, c.y-12); ctx.lineTo(c.x+8, c.y+10); ctx.lineTo(c.x-8, c.y+10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4caf50';
+  ctx.fillRect(c.x-2, c.y-18, 4, 8);
+}
+function drawRabbit() {
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(rabbit.x, rabbit.y, rabbit.r, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffe4ec';
+  ctx.fillRect(rabbit.x-10, rabbit.y-34, 7, 18); ctx.fillRect(rabbit.x+3, rabbit.y-34, 7, 18);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle='#ddd'; ctx.strokeRect(rabbit.x-10, rabbit.y-34, 7, 18); ctx.strokeRect(rabbit.x+3, rabbit.y-34, 7, 18);
+  ctx.fillStyle='#333';
+  ctx.beginPath(); ctx.arc(rabbit.x-5, rabbit.y-3, 2, 0, Math.PI*2); ctx.arc(rabbit.x+5, rabbit.y-3, 2, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#ff8aa1'; ctx.beginPath(); ctx.arc(rabbit.x, rabbit.y+4, 2.5, 0, Math.PI*2); ctx.fill();
+}
+function drawFox() {
+  ctx.fillStyle = '#e67e22';
+  ctx.beginPath(); ctx.arc(fox.x, fox.y, fox.r, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#d35400';
+  ctx.beginPath(); ctx.moveTo(fox.x-14,fox.y-10); ctx.lineTo(fox.x-6,fox.y-24); ctx.lineTo(fox.x-2,fox.y-10); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(fox.x+14,fox.y-10); ctx.lineTo(fox.x+6,fox.y-24); ctx.lineTo(fox.x+2,fox.y-10); ctx.fill();
+  ctx.fillStyle='#333';
+  ctx.beginPath(); ctx.arc(fox.x-6,fox.y-3,2,0,Math.PI*2); ctx.arc(fox.x+6,fox.y-3,2,0,Math.PI*2); ctx.fill();
+}
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#7ecb7e'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<40;i++){ ctx.fillStyle='rgba(255,255,255,0.08)'; ctx.fillRect((i*97)%720,(i*53)%480,20,20); }
+  carrots.forEach(c => { if(!c.got) drawCarrot(c); });
+  drawRabbit();
+  drawFox();
+  let msg = won ? '🎉 Du hast den Hasen gefangen!' : lost ? '🐰 Der Hase hat alle Karotten gesammelt! Drücke "Neu starten".' : '';
+  statusEl.textContent = `Karotten: ${score}/6 ${msg ? ' | ' + msg : ''}`;
+}
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+restartBtn.addEventListener('click', reset);
+reset(); loop();
+</script>
+</body>
+</html>

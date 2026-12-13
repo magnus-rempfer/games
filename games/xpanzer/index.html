@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XPANZER</title>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: "Trebuchet MS", sans-serif; background: #87ceeb; }
+    #info {
+      position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.92);
+      color: #1f3b57; padding: 10px 14px; border-radius: 10px; border: 2px solid #1f3b57;
+      max-width: 320px; line-height: 1.3;
+    }
+    #info b { font-size: 18px; }
+    #shop {
+      position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.94);
+      color: #1f3b57; padding: 10px 12px; border-radius: 10px; border: 2px solid #1f3b57;
+      width: 210px;
+    }
+    #shop h3 { margin: 0 0 8px; font-size: 18px; }
+    .item { margin-bottom: 8px; }
+    .item button {
+      width: 100%; padding: 6px; border: 2px solid #1f3b57; border-radius: 6px;
+      background: #f4fbff; color: #1f3b57; font-weight: bold; cursor: pointer;
+    }
+    .item button:hover { background: #dff1ff; }
+    .price { font-size: 12px; color: #445; margin-top: 2px; }
+    #msg { margin-top: 8px; font-size: 13px; min-height: 34px; color: #7a2e2e; }
+    #hint {
+      position: absolute; bottom: 10px; left: 10px; background: rgba(255,255,255,0.85);
+      color: #1f3b57; padding: 8px 12px; border-radius: 8px; border: 2px solid #1f3b57;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="info">
+    <b>XPANZER (Anfang)</b><br>
+    Mineralien: <span id="minerals">50</span><br>
+    Dein Panzer: <span id="playerHp">100</span> Leben<br>
+    Gegner-Bunker: <span id="enemyHp">100</span> Leben<br>
+    <small>Regel: Wer zuerst 0 Leben hat, verliert.</small>
+  </div>
+
+  <div id="shop">
+    <h3>Shop</h3>
+    <div class="item">
+      <button id="buyPanzer">Panzer kaufen</button>
+      <div class="price">Preis: ??? Mineralien</div>
+    </div>
+    <div class="item">
+      <button id="buyMauer">Mauer kaufen (10)</button>
+      <div class="price">Stellt eine Mauer vor deinen Panzer.</div>
+    </div>
+    <div class="item">
+      <button id="buyHeli">Hubschrauber kaufen</button>
+      <div class="price">Preis: ??? Mineralien</div>
+    </div>
+    <div class="item">
+      <button id="buyRakete">Raketen kaufen</button>
+      <div class="price">Preis: ??? Mineralien</div>
+    </div>
+    <div id="msg">Klicke auf "Mauer kaufen", um es zu testen.</div>
+  </div>
+
+  <div id="hint">Steuerung: W/A/S/D = Panzer fahren, Maus ziehen = umschauen</div>
+  <div id="status" style="position:absolute;bottom:10px;right:10px;background:#fff7c2;color:#1f3b57;padding:8px 12px;border-radius:8px;border:2px solid #1f3b57;font-size:14px;">3D wird geladen...</div>
+
+  <div id="loading" style="position:fixed;inset:0;background:linear-gradient(#6fb7ff,#dff3ff);display:flex;align-items:center;justify-content:center;z-index:9999;font-family:Trebuchet MS,sans-serif;color:#1f3b57;">
+    <div style="background:rgba(255,255,255,0.92);border:3px solid #1f3b57;border-radius:14px;padding:24px 28px;text-align:center;min-width:280px;box-shadow:0 8px 20px rgba(0,0,0,0.15);">
+      <div style="font-size:34px;font-weight:bold;margin-bottom:8px;">XPANZER</div>
+      <div style="font-size:20px;margin-bottom:10px;">Lädt...</div>
+      <div style="font-size:40px;font-weight:bold;" id="loadCount">10</div>
+      <div style="margin:12px auto 6px;width:100%;max-width:240px;height:18px;background:#d9e7d6;border:2px solid #1f3b57;border-radius:10px;overflow:hidden;">
+        <div id="loadBar" style="height:100%;width:0%;background:#39b54a;transition:width 0.2s;"></div>
+      </div>
+      <div id="loadText" style="font-size:14px;margin-top:8px;">Gleich geht es los.</div>
+    </div>
+  </div>
+
+  <script src="./three.min.js"></script>
+  <script>
+    // Fallback: wenn three.min.js nicht neben der Datei liegt, aus dem Spiel-Ordner laden
+    if (!window.THREE) {
+      document.write('<script src="/home/magnus/neues-spiel/three.min.js"><\/script>');
+    }
+  </script>
+  <script>
+    const statusEl = document.getElementById('status');
+    function setStatus(t) { if (statusEl) statusEl.textContent = t; }
+    window.addEventListener('error', function(e) {
+      setStatus('Fehler: ' + (e.message || 'unbekannt'));
+    });
+    if (!window.THREE) {
+      setStatus('Die 3D-Datei (three.min.js) wurde nicht gefunden.');
+      throw new Error('THREE not loaded');
+    }
+    setStatus('3D gestartet. Wenn du nur Blau siehst: Lade die Seite neu (F5).');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
+    camera.position.set(0, 10, 18);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch (e) {
+      setStatus('3D funktioniert hier nicht. Bitte sag mir: Welchen Browser benutzt du?');
+      throw e;
+    }
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(10, 20, 10);
+    scene.add(sun);
+
+    const groundGeo = new THREE.PlaneGeometry(80, 80);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x6ab05a });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    function addBlock(x, y, z, color, sx=1, sy=1, sz=1) {
+      const geo = new THREE.BoxGeometry(sx, sy, sz);
+      const mat = new THREE.MeshLambertMaterial({ color });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y + sy/2, z);
+      scene.add(mesh);
+      const edges = new THREE.EdgesGeometry(geo);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x333333 }));
+      line.position.copy(mesh.position);
+      scene.add(line);
+      return mesh;
+    }
+
+    // Deko
+    addBlock(-10, 0, -8, 0x7a7a7a, 2, 2, 2);
+    addBlock(-8, 0, -8, 0x7a7a7a, 2, 2, 2);
+    addBlock(-9, 2, -8, 0x7a7a7a, 2, 2, 2);
+    addBlock(12, 0, -10, 0x8b6a4a, 2, 2, 2);
+    addBlock(12, 2, -10, 0x6ab05a, 2, 2, 2);
+
+    const tank = new THREE.Group();
+    function addToGroup(group, x, y, z, color, sx, sy, sz) {
+      const geo = new THREE.BoxGeometry(sx, sy, sz);
+      const mat = new THREE.MeshLambertMaterial({ color });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y + sy/2, z);
+      group.add(m);
+      const edges = new THREE.EdgesGeometry(geo);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x222222 }));
+      line.position.copy(m.position);
+      group.add(line);
+      return m;
+    }
+    addToGroup(tank, 0, 0, 0, 0x556b2f, 3.2, 1, 4.2);
+    addToGroup(tank, 0, 1, -0.2, 0x6b8e23, 2, 0.8, 2.2);
+    addToGroup(tank, 0, 1.2, 1.8, 0x445522, 0.5, 0.5, 2.4);
+    addToGroup(tank, -1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
+    addToGroup(tank, 1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
+    tank.position.set(0, 0, 6);
+    scene.add(tank);
+
+    const bunker = new THREE.Group();
+    addToGroup(bunker, 0, 0, 0, 0xc94b4b, 4, 2, 4);
+    addToGroup(bunker, 0, 2, 0, 0xb04040, 3, 1.2, 3);
+    addToGroup(bunker, 0, 1, 2.2, 0x333333, 0.8, 0.8, 1.2);
+    bunker.position.set(0, 0, -10);
+    scene.add(bunker);
+
+    const grid = new THREE.GridHelper(80, 40, 0x99cc88, 0x88bb77);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    // Mineralien + Leben + Shop-Logik
+    let minerals = 50;
+    let playerHp = 100;
+    let enemyHp = 100;
+    let wallCount = 0;
+    const mineralsEl = document.getElementById('minerals');
+    const playerHpEl = document.getElementById('playerHp');
+    const enemyHpEl = document.getElementById('enemyHp');
+    const msgEl = document.getElementById('msg');
+    function setMsg(text) { msgEl.textContent = text; }
+    function updateMinerals() { mineralsEl.textContent = minerals; }
+    function updateHp() { playerHpEl.textContent = playerHp; enemyHpEl.textContent = enemyHp; }
+
+    // Schüsse
+    const bullets = [];
+    function shoot() {
+      if (enemyHp <= 0 || playerHp <= 0) return;
+      const geo = new THREE.BoxGeometry(0.4, 0.4, 0.8);
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffdd33 });
+      const bullet = new THREE.Mesh(geo, mat);
+      bullet.position.set(tank.position.x, 1.5, tank.position.z - 2.5);
+      scene.add(bullet);
+      bullets.push(bullet);
+      setMsg('Schuss! (Jeder Treffer macht 10 Schaden.)');
+    }
+
+    document.getElementById('buyMauer').addEventListener('click', () => {
+      if (minerals < 10) { setMsg('Nicht genug Mineralien für eine Mauer.'); return; }
+      minerals -= 10;
+      wallCount++;
+      // Mauer vor dem Panzer platzieren
+      const offsetZ = -3 - (wallCount * 1.2);
+      addBlock(tank.position.x, 0, tank.position.z + offsetZ, 0x9a9a9a, 4, 2, 1);
+      updateMinerals();
+      setMsg('Mauer gebaut! Du hast noch ' + minerals + ' Mineralien.');
+    });
+
+    function askDetail(name) {
+      setMsg(name + ' gibt es noch nicht. Schreib mir: Was soll ' + name + ' können und wie viel soll es kosten?');
+    }
+    document.getElementById('buyPanzer').addEventListener('click', () => askDetail('ein neuer Panzer'));
+    document.getElementById('buyHeli').addEventListener('click', () => askDetail('der Hubschrauber'));
+    document.getElementById('buyRakete').addEventListener('click', () => askDetail('eine Rakete'));
+
+    // Steuerung
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        shoot();
+      }
+    });
+    window.addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
+
+    let isDragging = false;
+    let lastX = 0, lastY = 0;
+    let camAngle = 0;
+    let camHeight = 10;
+    let camDist = 18;
+
+    renderer.domElement.addEventListener('mousedown', (e) => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      camAngle -= dx * 0.01;
+      camHeight = Math.max(4, Math.min(25, camHeight - dy * 0.05);
+    });
+
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) { isDragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+    }, {passive: true});
+    renderer.domElement.addEventListener('touchend', () => { isDragging = false; }, {passive: true});
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      if (!isDragging || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - lastX;
+      const dy = e.touches[0].clientY - lastY;
+      lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+      camAngle -= dx * 0.01;
+      camHeight = Math.max(4, Math.min(25, camHeight - dy * 0.05));
+    }, {passive: true});
+
+    function update() {
+      const speed = 0.12;
+      if (keys['w'] || keys['arrowup']) tank.position.z -= speed;
+      if (keys['s'] || keys['arrowdown']) tank.position.z += speed;
+      if (keys['a'] || keys['arrowleft']) tank.position.x -= speed;
+      if (keys['d'] || keys['arrowright']) tank.position.x += speed;
+
+      // Schüsse bewegen
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.position.z -= 0.4;
+        // Treffer am Bunker?
+        if (b.position.z < bunker.position.z + 2.2 &&
+            Math.abs(b.position.x - bunker.position.x) < 2.2 &&
+            b.position.y < 4) {
+          scene.remove(b);
+          bullets.splice(i, 1);
+          enemyHp = Math.max(0, enemyHp - 10);
+          updateHp();
+          if (enemyHp <= 0) {
+            minerals += 20;
+            updateMinerals();
+            setMsg('Treffer! Der Bunker hat 0 Leben. Du hast gewonnen! +20 Mineralien.');
+          } else {
+            setMsg('Treffer! Der Bunker hat noch ' + enemyHp + ' Leben.');
+          }
+          continue;
+        }
+        // zu weit weg
+        if (b.position.z < -40) {
+          scene.remove(b);
+          bullets.splice(i, 1);
+        }
+      }
+
+      camera.position.x = tank.position.x + Math.sin(camAngle) * camDist;
+      camera.position.z = tank.position.z + Math.cos(camAngle) * camDist;
+      camera.position.y = camHeight;
+      camera.lookAt(tank.position.x, 1, tank.position.z);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(update);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Ladebildschirm: 10 Sekunden
+    (function() {
+      let left = 10;
+      const total = 10;
+      const el = document.getElementById('loadCount');
+      const box = document.getElementById('loading');
+      const bar = document.getElementById('loadBar');
+      const text = document.getElementById('loadText');
+      const timer = setInterval(() => {
+        left -= 1;
+        const done = total - left;
+        const percent = Math.round((done / total) * 100);
+        if (el) el.textContent = left;
+        if (bar) bar.style.width = percent + '%';
+        if (text && left > 0) text.textContent = percent + '% geladen';
+        if (left <= 0) {
+          clearInterval(timer);
+          if (el) el.textContent = '0';
+          if (bar) bar.style.width = '100%';
+          if (text) text.textContent = 'Fertig geladen!';
+          setTimeout(() => { if (box) box.style.display = 'none'; }, 400);
+        }
+      }, 1000);
+    })();
+
+    update();
+  </script>
+</body>
+</html>

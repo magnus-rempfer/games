@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pfeil und Bogen – Zielscheibe</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(#8fd6ff, #d9f2ff 70%);
+    font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #hud {
+    position: fixed; top: 14px; left: 16px;
+    font-size: 22px; font-weight: 800; color: #124;
+    text-shadow: 0 2px 0 #fff, 0 0 12px #fff9;
+    line-height: 1.3; pointer-events: none;
+  }
+  #hud small { font-size: 15px; font-weight: 700; opacity: .75; }
+
+  #shopToggle {
+    position: fixed; top: 12px; right: 12px; z-index: 6;
+    border: 0; border-radius: 999px; padding: 14px 22px;
+    background: #ff8a3d; color: #fff; font: 900 19px system-ui, sans-serif;
+    box-shadow: 0 6px 16px rgba(180,80,0,.35); cursor: pointer;
+    animation: shopPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes shopPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 6px 16px rgba(180,80,0,.35); }
+    50% { transform: scale(1.07); box-shadow: 0 8px 26px rgba(255,140,60,.75); }
+  }
+  #shopToggle:active { animation: none; transform: translateY(1px); }
+
+  #shop {
+    position: fixed; top: 58px; right: 12px; z-index: 5;
+    width: 232px; max-height: calc(100% - 74px); overflow-y: auto;
+    background: rgba(255,255,255,.94); border-radius: 18px; padding: 10px;
+    box-shadow: 0 10px 24px rgba(0,40,80,.2);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #shop.hidden { display: none; }
+  #shop h2 {
+    margin: 2px 6px 0; font-size: 13px; letter-spacing: .06em;
+    text-transform: uppercase; color: #6b7c8f;
+  }
+  #shop button.buy {
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 6px;
+    text-align: left; border: 2px solid #d9e6f2; border-radius: 13px;
+    background: #fff; padding: 8px 10px; cursor: pointer;
+    font: inherit; color: #123;
+  }
+  #shop button.buy:hover:not(:disabled) { border-color: #ffb37a; background: #fff8f1; }
+  #shop button.buy:disabled { opacity: .5; cursor: default; }
+  #shop button.buy .name { font-weight: 800; font-size: 14px; }
+  #shop button.buy .price {
+    font-weight: 900; font-size: 14px; color: #d2691e; text-align: right;
+  }
+  #shop button.buy.maxed .price { color: #2f9e44; }
+  #shop button.buy .desc {
+    grid-column: 1 / -1; font-size: 11.5px; color: #65788c; line-height: 1.25;
+  }
+  #shop button.buy .lvl {
+    grid-column: 1 / -1; font-size: 11px; letter-spacing: 2px; color: #f08c00;
+  }
+  #shop .cat {
+    font-size: 11px; font-weight: 800; letter-spacing: .08em;
+    text-transform: uppercase; color: #90a2b5; margin: 6px 4px 0;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="score">Punkte: 0</div>
+  <div><small id="best">Bester: 0</small></div>
+</div>
+
+<button id="shopToggle">🛒 Shop</button>
+<div id="shop">
+  <h2>Verbesserungen</h2>
+  <div id="shopItems" style="display:flex;flex-direction:column;gap:8px"></div>
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const shopEl = document.getElementById('shop');
+  const shopItemsEl = document.getElementById('shopItems');
+  document.getElementById('shopToggle').addEventListener('click', function () {
+    shopEl.classList.toggle('hidden');
+  });
+
+  const MAX_PULL = 200;
+  const BASE_SPEED = 1500;
+  const GRAVITY = 1100;
+
+  // Ring 1 = außen (1 Punkt) ... Ring 5 = Mitte (5 Punkte)
+  const RING_COLORS = ['#f7f7f2', '#2b2b33', '#3aa0e0', '#e8443a', '#f7c948'];
+  const RING_TEXT = ['#2b2b33', '#f7f7f2', '#ffffff', '#ffffff', '#5a3b00'];
+
+  const SHOP = [
+    // ---- Bogen ----
+    { id: 'power',  cat: '🏹 Bogen', name: '💪 Stärkerer Bogen', desc: 'Der Pfeil fliegt schneller und weiter.', max: 3, cost: [10, 30, 60] },
+    { id: 'light',  cat: '🏹 Bogen', name: '🪶 Leichter Pfeil',  desc: 'Der Pfeil fliegt gerader, nicht so tief.', max: 2, cost: [45, 100] },
+    { id: 'steady', cat: '🏹 Bogen', name: '🎯 Zielwasser',      desc: 'Der Pfeil fliegt am Anfang ganz gerade.', max: 1, cost: [90] },
+    { id: 'multi',  cat: '🏹 Bogen', name: '🏹 Extra-Pfeil',     desc: 'Du schießt 2 Pfeile, dann 3.',          max: 2, cost: [60, 120] },
+    { id: 'aim',    cat: '🏹 Bogen', name: '🎯 Zielhilfe',       desc: 'Die weißen Punkte zeigen weiter.',      max: 2, cost: [25, 55] },
+    { id: 'magnet', cat: '🏹 Bogen', name: '🧲 Magnetspitze',    desc: 'Der Pfeil zieht zur Scheibe.',           max: 2, cost: [90, 180] },
+    { id: 'bounce', cat: '🏹 Bogen', name: '💫 Abpraller',       desc: 'Der Pfeil prallt einmal vom Boden ab.',  max: 1, cost: [60] },
+    { id: 'bounce2',cat: '🏹 Bogen', name: '💥 Doppel-Abpraller',desc: 'Der Pfeil prallt ein zweites Mal ab.',   max: 1, cost: [140] },
+    { id: 'rocket', cat: '🏹 Bogen', name: '🚀 Raketenpfeil',    desc: 'Der Pfeil wird im Flug schneller.',      max: 3, cost: [100, 200, 320] },
+
+    // ---- Scheibe ----
+    { id: 'slow',   cat: '🎯 Scheibe', name: '🐢 Ruhige Scheibe', desc: 'Die Scheibe schwingt langsamer.',        max: 2, cost: [20, 50] },
+    { id: 'size',   cat: '🎯 Scheibe', name: '🎈 Große Scheibe',  desc: 'Die Scheibe wird größer.',               max: 2, cost: [35, 75] },
+    { id: 'center', cat: '🎯 Scheibe', name: '🎈 Größere Mitte',  desc: 'Der 5er-Ring wird größer.',              max: 2, cost: [90, 190] },
+    { id: 'target2',cat: '🎯 Scheibe', name: '🎪 Zweite Scheibe', desc: 'Eine zweite Scheibe kommt dazu.',        max: 1, cost: [150] },
+    { id: 'target3',cat: '🎯 Scheibe', name: '🎪 Dritte Scheibe', desc: 'Noch eine Scheibe mehr.',                max: 1, cost: [260] },
+    { id: 'ice',    cat: '🎯 Scheibe', name: '🧊 Eis-Scheibe',    desc: 'Nach einem Treffer friert die Scheibe kurz ein.', max: 1, cost: [170] },
+    { id: 'target4',cat: '🎯 Scheibe', name: '🎪 Vierte Scheibe',  desc: 'Noch eine Scheibe mehr.',                max: 1, cost: [400] },
+    { id: 'turbo',  cat: '🎯 Scheibe', name: '🕹️ Turbo-Scheibe', desc: 'Scheibe schwingt schneller, aber +5 pro Treffer.', max: 1, cost: [180] },
+    { id: 'iceplus',cat: '🎯 Scheibe', name: '🧊 Eis-Stärke',    desc: 'Die Scheibe friert länger ein.',         max: 2, cost: [140, 280] },
+    { id: 'target5',cat: '🎯 Scheibe', name: '🎪 Fünfte Scheibe', desc: 'Noch eine Scheibe mehr.',                max: 1, cost: [600] },
+
+    // ---- Punkte ----
+    { id: 'double', cat: '⭐ Punkte', name: '✨ Doppelte Punkte', desc: 'Jeder Treffer zählt doppelt.',           max: 1, cost: [100] },
+    { id: 'bonus',  cat: '⭐ Punkte', name: '💰 Punkte-Bonus',    desc: 'Jeder Treffer gibt +1 Punkt mehr.',      max: 3, cost: [40, 90, 150] },
+    { id: 'spar',   cat: '⭐ Punkte', name: '💰 Sparschwein',     desc: 'Alle Punkte +15 % pro Stufe.',           max: 3, cost: [60, 120, 180] },
+    { id: 'gold',   cat: '⭐ Punkte', name: '🌟 Goldene Mitte',   desc: 'Treffer in der Mitte zählen doppelt.',   max: 1, cost: [120] },
+    { id: 'crystal',cat: '⭐ Punkte', name: '💎 Kristall-Mitte',  desc: 'Mitte gibt +5 Extrapunkte.',             max: 2, cost: [300, 600] },
+    { id: 'serie',  cat: '⭐ Punkte', name: '🏆 Serie',           desc: '3 Treffer in Folge geben +5 Extra.',     max: 2, cost: [70, 140] },
+    { id: 'crit',   cat: '⭐ Punkte', name: '💥 Kritischer Treffer', desc: 'Manchmal dreifache Punkte.',          max: 3, cost: [120, 240, 360] },
+    { id: 'luck',   cat: '⭐ Punkte', name: '🍀 Glückstreffer',   desc: 'Manchmal gibt es +5 Extrapunkte.',       max: 1, cost: [80] },
+    { id: 'jackpot',cat: '⭐ Punkte', name: '🎁 Jackpot',         desc: 'Jeder 10. Treffer gibt +20 Extra.',      max: 1, cost: [130] },
+    { id: 'goldrush', cat: '⭐ Punkte', name: '🌟 Goldrausch',    desc: 'Manchmal wird die Scheibe golden – dann doppelt.', max: 1, cost: [160] },
+    { id: 'rabatt', cat: '⭐ Punkte', name: '🏷️ Rabatt',          desc: 'Alle Verbesserungen werden billiger.',   max: 2, cost: [200, 400] },
+    { id: 'bank',   cat: '⭐ Punkte', name: '🏦 Bank',            desc: 'Jede Sekunde +1 Punkt pro Stufe.',       max: 3, cost: [150, 300, 450] },
+    { id: 'chest',  cat: '⭐ Punkte', name: '🎁 Schatzkiste',     desc: 'Jeder 25. Treffer gibt +50 Extra.',      max: 1, cost: [220] },
+    { id: 'growth', cat: '⭐ Punkte', name: '📈 Schneeball',      desc: 'Jeder 10. Treffer: +1 Punkt dauerhaft.', max: 1, cost: [250] },
+    { id: 'wheel',  cat: '⭐ Punkte', name: '🎲 Glückswürfel',    desc: 'Manchmal gibt es einen zufälligen Bonus.', max: 1, cost: [140] },
+    { id: 'zins',   cat: '⭐ Punkte', name: '💰 Zinsen',           desc: 'Die Bank gibt doppelt so viel.',         max: 2, cost: [250, 500] },
+
+    // ---- Spaß ----
+    { id: 'eagle',  cat: '🎉 Spaß', name: '🦅 Adleraugen',      desc: 'Zeigt genau, wo der Pfeil trifft.',      max: 1, cost: [110] },
+    { id: 'fire',   cat: '🎉 Spaß', name: '☄️ Feuerpfeil',      desc: 'Dein Pfeil brennt und glitzert.',        max: 1, cost: [30] },
+    { id: 'rainbow',cat: '🎉 Spaß', name: '🌈 Regenbogenpfeil', desc: 'Dein Pfeil leuchtet bunt.',              max: 1, cost: [25] },
+    { id: 'bird',   cat: '🎉 Spaß', name: '🐦 Bonus-Vogel',     desc: 'Manchmal fliegt ein Vogel vorbei: +15.', max: 1, cost: [120] },
+    { id: 'paint',  cat: '🎉 Spaß', name: '🎨 Bunte Scheibe',   desc: 'Die Scheibe leuchtet bunt.',            max: 1, cost: [40] },
+    { id: 'confetti',cat: '🎉 Spaß', name: '🎉 Konfetti',        desc: 'Bei jedem 5er-Treffer regnet Konfetti.', max: 1, cost: [55] },
+    { id: 'spin',   cat: '🎉 Spaß', name: '🔄 Drehscheibe',     desc: 'Die Scheibe dreht sich im Kreis.',       max: 1, cost: [45] },
+    { id: 'dog',    cat: '🎉 Spaß', name: '🐕 Hund',            desc: 'Dein Hund bellt bei jedem Treffer.',     max: 1, cost: [60] },
+    { id: 'fw',     cat: '🎉 Spaß', name: '🎆 Feuerwerk',        desc: 'Jeder Treffer sprüht Funken.',           max: 1, cost: [70] },
+    { id: 'balloon',cat: '🎉 Spaß', name: '🎈 Ballon-Bonus',    desc: 'Ballons steigen auf: +10 pro Ballon.',   max: 1, cost: [110] },
+    { id: 'hue',    cat: '🎉 Spaß', name: '🌈 Farbwechsel',     desc: 'Die Scheibe wechselt die Farben.',       max: 1, cost: [80] },
+
+    // ---- Endlos ----
+    { id: 'e_power', cat: '♾️ Endlos', name: '💪 Endlos-Kraft',  desc: 'Jede Stufe: Pfeil +5 % schneller.',   max: Infinity, base: 120, grow: 1.32 },
+    { id: 'e_slow',  cat: '♾️ Endlos', name: '🐢 Endlos-Ruhe',   desc: 'Jede Stufe: Scheibe 5 % langsamer.',  max: Infinity, base: 140, grow: 1.34 },
+    { id: 'e_points',cat: '♾️ Endlos', name: '💰 Endlos-Punkte', desc: 'Jede Stufe: +1 Punkt pro Treffer.',   max: Infinity, base: 160, grow: 1.38 },
+    { id: 'e_center',cat: '♾️ Endlos', name: '🎯 Endlos-Mitte',  desc: 'Jede Stufe: Mitte +1 Extra.',         max: Infinity, base: 200, grow: 1.45 }
+  ];
+
+  const UPG_DEFAULTS = {};
+  for (const item of SHOP) UPG_DEFAULTS[item.id] = 0;
+
+  function loadStore() {
+    try { return JSON.parse(localStorage.getItem('bogenSave3') || 'null'); } catch (e) { return null; }
+  }
+  const saved = loadStore();
+
+  function saveStore() {
+    try {
+      localStorage.setItem('bogenSave3', JSON.stringify({
+        best: state.best, earned: state.earned, points: state.points,
+        upg: state.upg, hits: state.hits, growth: state.growth
+      }));
+    } catch (e) { /* egal */ }
+  }
+
+  let W = 0, H = 0, ground = 0, dpr = 1;
+  const bow = { x: 120, y: 0, r: 58 };
+  function makeTarget(xFrac, yFrac, phase) {
+    return {
+      x: 0, baseX: 0, y: 0, baseY: 0, r: 100,
+      amp: 60, speed: 0.9, phase: phase, flash: 0,
+      xFrac: xFrac, yFrac: yFrac
+    };
+  }
+  const targets = [makeTarget(0.62, 0.42, 0)];
+
+  const state = {
+    points: saved ? saved.points || 0 : 0,
+    earned: saved ? saved.earned || 0 : 0,
+    best: saved ? saved.best || 0 : 0,
+    upg: Object.assign({}, UPG_DEFAULTS, (saved && saved.upg) || {}),
+    arrows: [],
+    bits: [],
+    texts: [],
+    dragging: false,
+    pointer: { x: 0, y: 0 },
+    time: 0,
+    streak: 0,
+    hits: saved ? saved.hits || 0 : 0,
+    goldT: 0,
+    goldPhase: false,
+    freeze: 0,
+    bankAcc: 0,
+    growth: saved ? saved.growth || 0 : 0,
+    dogJump: 0,
+    bird: { active: false, x: 0, y: 0, vx: 0, flap: 0, dir: 1 },
+    birdTimer: 8,
+    balloons: [],
+    balloonTimer: 7,
+    hint: true,
+  };
+
+  function speedFactor() { return 1 + 0.15 * state.upg.power + 0.05 * state.upg.e_power; }
+  function slowFactor() { return Math.pow(0.72, state.upg.slow) * Math.pow(0.95, state.upg.e_slow); }
+  function arrowCount() { return 1 + state.upg.multi; }
+  function multiplier() { return state.upg.double ? 2 : 1; }
+  function gravityNow() { return GRAVITY / (1 + 0.22 * state.upg.light); }
+  function centerPow() { return 1 + 0.35 * state.upg.center; }
+
+  // Ring 0 = Mitte (5 Punkte) ... Ring 4 = außen (1 Punkt)
+  function ringIndexFromDist(dist, r) {
+    const t = Math.min(0.9999, dist / r);
+    const tp = Math.pow(t, centerPow());
+    return Math.max(0, Math.min(4, Math.floor(tp / 0.2)));
+  }
+  function ringValue(ring) { return 5 - ring; }
+
+  /* ---------- Aufbau ---------- */
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ground = H - 70;
+    bow.x = Math.max(110, W * 0.13);
+    bow.y = ground - 110;
+    const baseR = Math.max(52, Math.min(115, Math.min(W, H) * 0.14)) * (1 + 0.16 * state.upg.size);
+    for (const t of targets) {
+      t.r = baseR * (targets.length > 4 ? 0.66 : (targets.length > 3 ? 0.72 : (targets.length > 2 ? 0.8 : (targets.length > 1 ? 0.88 : 1))));
+      t.x = Math.min(W - t.r - 24, Math.max(W * t.xFrac, 330));
+      t.baseX = t.x;
+      t.baseY = Math.max(t.r + 110, H * t.yFrac);
+      t.amp = Math.max(26, Math.min(75, H * 0.09));
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  /* ---------- Ton ---------- */
+  let audio = null;
+  function beep(freq, dur, type) {
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = type || 'sine';
+      o.frequency.value = freq;
+      g.gain.value = 0.12;
+      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+      o.connect(g).connect(audio.destination);
+      o.start();
+      o.stop(audio.currentTime + dur);
+    } catch (e) { /* kein Ton, egal */ }
+  }
+
+  /* ---------- Shop ---------- */
+  function priceOf(item) {
+    if (!item) return 0;
+    const lvl = state.upg[item.id] || 0;
+    if (item.max !== Infinity && lvl >= item.max) return 0;
+    const off = 1 - 0.2 * state.upg.rabatt;
+    const base = item.cost ? item.cost[lvl] : Math.round(item.base * Math.pow(item.grow, lvl));
+    return Math.max(1, Math.round(base * off));
+  }
+
+  function renderShop() {
+    let html = '';
+    let lastCat = '';
+    for (const item of SHOP) {
+      if (item.cat && item.cat !== lastCat) {
+        lastCat = item.cat;
+        html += '<div class="cat">' + item.cat + '</div>';
+      }
+      const lvl = state.upg[item.id];
+      const maxed = item.max !== Infinity && lvl >= item.max;
+      const price = priceOf(item);
+      const canBuy = !maxed && state.points >= price;
+      const lvlText = item.max === Infinity
+        ? 'Stufe ' + lvl
+        : '●'.repeat(lvl) + '○'.repeat(item.max - lvl);
+      html += '<button class="buy' + (maxed ? ' maxed' : '') + '" data-id="' + item.id + '"' +
+        (canBuy ? '' : ' disabled') + '>' +
+        '<span class="name">' + item.name + '</span>' +
+        '<span class="price">' + (maxed ? 'MAX' : price + ' ⭐') + '</span>' +
+        '<span class="desc">' + item.desc + '</span>' +
+        '<span class="lvl">' + lvlText + '</span>' +
+        '</button>';
+    }
+    shopItemsEl.innerHTML = html;
+    const buttons = shopItemsEl.querySelectorAll('button');
+    for (const b of buttons) {
+      b.addEventListener('click', function () { buy(b.getAttribute('data-id')); });
+    }
+  }
+
+  function buy(id) {
+    const item = SHOP.find(function (i) { return i.id === id; });
+    if (!item) return;
+    const lvl = state.upg[item.id];
+    if (item.max !== Infinity && lvl >= item.max) return;
+    const price = priceOf(item);
+    if (state.points < price) { beep(140, 0.12, 'sawtooth'); return; }
+    state.points -= price;
+    state.upg[item.id] = lvl + 1;
+    beep(520, 0.09, 'triangle');
+    setTimeout(function () { beep(780, 0.12, 'triangle'); }, 80);
+    state.texts.push({
+      x: W / 2, y: H * 0.35,
+      text: item.name.replace(/^\S+\s/, '') + ' gekauft!',
+      life: 1.4, big: true, color: '#2f9e44'
+    });
+    if (item.id === 'double') {
+      state.texts.push({ x: W / 2, y: H * 0.35 + 42, text: 'Doppelte Punkte!', life: 1.4, big: false, color: '#d81f1f' });
+    }
+    if (item.id === 'size') resize();
+    if (item.id === 'target2') {
+      targets.push(makeTarget(0.8, 0.7, Math.PI));
+      resize();
+    }
+    if (item.id === 'target3') {
+      targets.push(makeTarget(0.8, 0.22, Math.PI * 0.5));
+      resize();
+    }
+    if (item.id === 'target4') {
+      targets.push(makeTarget(0.45, 0.18, Math.PI * 1.2));
+      resize();
+    }
+    if (item.id === 'target5') {
+      targets.push(makeTarget(0.5, 0.72, Math.PI * 0.4));
+      resize();
+    }
+    updateHud();
+    saveStore();
+  }
+
+  /* ---------- Eingabe ---------- */
+  function pos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    state.dragging = true;
+    state.hint = false;
+    state.pointer = pos(e);
+    if (!audio) beep(300, 0.05, 'triangle');
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (state.dragging) state.pointer = pos(e);
+  });
+
+  canvas.addEventListener('pointerup', function (e) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    state.pointer = pos(e);
+    shoot();
+  });
+
+  canvas.addEventListener('pointercancel', function () {
+    state.dragging = false;
+  });
+
+  function getAim() {
+    let dx = bow.x - state.pointer.x;
+    let dy = bow.y - state.pointer.y;
+    let len = Math.hypot(dx, dy);
+    if (len < 1) return null;
+    const maxAngle = (78 * Math.PI) / 180;
+    let a = Math.atan2(dy, dx);
+    a = Math.max(-maxAngle, Math.min(maxAngle, a));
+    const power = Math.min(1, len / MAX_PULL);
+    const v = power * BASE_SPEED * speedFactor();
+    return {
+      angle: a,
+      power: power,
+      pull: power * MAX_PULL * 0.55,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+    };
+  }
+
+  function shoot() {
+    const aim = getAim();
+    if (!aim || aim.power < 0.08) return;
+    const n = arrowCount();
+    const nx = -Math.sin(aim.angle);
+    const ny = Math.cos(aim.angle);
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * 16;
+      state.arrows.push({
+        x: bow.x + Math.cos(aim.angle) * 34 + nx * off,
+        y: bow.y + Math.sin(aim.angle) * 34 + ny * off,
+        vx: aim.vx,
+        vy: aim.vy,
+        angle: aim.angle,
+        life: 0,
+        bounces: (state.upg.bounce > 0 ? 1 : 0) + (state.upg.bounce2 > 0 ? 1 : 0),
+      });
+    }
+    beep(180 + aim.power * 260, 0.08, 'square');
+  }
+
+  /* ---------- Logik ---------- */
+  function update(dt) {
+    state.time += dt;
+
+    state.goldT = (state.goldT + dt) % 14;
+    state.goldPhase = state.upg.goldrush > 0 && state.goldT >= 10;
+
+    if (state.upg.bank > 0) {
+      state.bankAcc += dt * state.upg.bank * (1 + state.upg.zins);
+      if (state.bankAcc >= 1) {
+        const gain = Math.floor(state.bankAcc);
+        state.bankAcc -= gain;
+        state.points += gain;
+        state.earned += gain;
+        if (state.earned > state.best) state.best = state.earned;
+        updateHud();
+        saveStore();
+      }
+    }
+
+    for (const t of targets) {
+      t.phase += dt * t.speed * slowFactor() * (state.freeze > 0 ? 0.02 : 1) * (state.upg.turbo > 0 ? 1.35 : 1);
+      t.y = t.baseY + Math.sin(t.phase) * t.amp;
+      t.x = t.baseX + Math.cos(t.phase * 0.7) * (t.amp * 0.45);
+      if (t.flash > 0) t.flash -= dt;
+    }
+    if (state.freeze > 0) state.freeze -= dt;
+    if (state.dogJump > 0) state.dogJump = Math.max(0, state.dogJump - dt * 1.7);
+
+    if (state.upg.bird > 0) {
+      const b = state.bird;
+      state.birdTimer -= dt;
+      if (!b.active && state.birdTimer <= 0) {
+        b.active = true;
+        b.dir = Math.random() < 0.5 ? 1 : -1;
+        b.x = b.dir > 0 ? -50 : W + 50;
+        b.y = 110 + Math.random() * Math.max(40, ground - 320);
+        b.vx = b.dir * (150 + Math.random() * 70);
+        b.flap = 0;
+      }
+      if (b.active) {
+        b.x += b.vx * dt;
+        b.flap += dt * 12;
+        b.y += Math.cos(b.flap) * 16 * dt;
+        if (b.x < -90 || b.x > W + 90) {
+          b.active = false;
+          state.birdTimer = 9 + Math.random() * 9;
+        }
+      }
+    }
+
+    if (state.upg.balloon > 0) {
+      state.balloonTimer -= dt;
+      if (state.balloonTimer <= 0 && state.balloons.length < 3) {
+        state.balloons.push({
+          x: Math.max(90, bow.x + 60 + Math.random() * (W - bow.x - 200)),
+          y: ground - 10,
+          vy: -(45 + Math.random() * 45),
+          sway: Math.random() * Math.PI * 2,
+          hue: Math.round(Math.random() * 360),
+          r: 22,
+        });
+        state.balloonTimer = 7 + Math.random() * 6;
+      }
+      for (let bi = state.balloons.length - 1; bi >= 0; bi--) {
+        const bo = state.balloons[bi];
+        bo.sway += dt * 2.2;
+        bo.y += bo.vy * dt;
+        bo.x += Math.sin(bo.sway) * 14 * dt;
+        if (bo.y < 40) state.balloons.splice(bi, 1);
+      }
+    }
+
+    for (let i = state.arrows.length - 1; i >= 0; i--) {
+      const a = state.arrows[i];
+      a.life += dt;
+      let gNow = gravityNow();
+      if (state.upg.steady > 0 && a.life < 0.4) gNow *= 0.12;
+      a.vy += gNow * dt;
+
+      if (state.upg.rocket > 0) {
+        const sp = Math.hypot(a.vx, a.vy);
+        if (sp > 1) {
+          const add = 700 * state.upg.rocket * dt;
+          a.vx += (a.vx / sp) * add;
+          a.vy += (a.vy / sp) * add;
+        }
+      }
+
+      if (state.upg.magnet > 0) {
+        let near = null, nd = Infinity;
+        for (const t of targets) {
+          const dd = Math.hypot(t.x - a.x, t.y - a.y);
+          if (dd < nd) { nd = dd; near = t; }
+        }
+        if (near && nd > 1) {
+          const pull = 340 * state.upg.magnet * dt;
+          a.vx += ((near.x - a.x) / nd) * pull;
+          a.vy += ((near.y - a.y) / nd) * pull;
+        }
+      }
+
+      if (state.upg.rainbow > 0 && Math.random() < 0.6) {
+        state.bits.push({
+          x: a.x - Math.cos(a.angle) * 28,
+          y: a.y - Math.sin(a.angle) * 28,
+          vx: (Math.random() - 0.5) * 40,
+          vy: (Math.random() - 0.5) * 40,
+          life: 0.4 + Math.random() * 0.3,
+          size: 3 + Math.random() * 4,
+          color: 'hsl(' + Math.round((state.time * 220) % 360) + ' 95% 62%)',
+        });
+      }
+
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      a.angle = Math.atan2(a.vy, a.vx);
+
+      if (state.upg.fire > 0) {
+        if (Math.random() < 0.75) {
+          state.bits.push({
+            x: a.x - Math.cos(a.angle) * 30,
+            y: a.y - Math.sin(a.angle) * 30,
+            vx: (Math.random() - 0.5) * 50,
+            vy: (Math.random() - 0.5) * 50 - 40,
+            life: 0.3 + Math.random() * 0.25,
+            size: 3 + Math.random() * 5,
+            color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd166',
+          });
+        }
+      }
+
+      let hit = false;
+      for (const t of targets) {
+        const d = Math.hypot(a.x - t.x, a.y - t.y);
+        if (d < t.r) {
+          hitTarget(a, d, t);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        state.arrows.splice(i, 1);
+        continue;
+      }
+
+      let balloonHit = false;
+      for (let bi = state.balloons.length - 1; bi >= 0; bi--) {
+        const bo = state.balloons[bi];
+        if (Math.hypot(a.x - bo.x, a.y - bo.y) < bo.r + 8) {
+          state.balloons.splice(bi, 1);
+          state.points += 10;
+          state.earned += 10;
+          if (state.earned > state.best) state.best = state.earned;
+          updateHud();
+          saveStore();
+          state.texts.push({ x: bo.x, y: bo.y - 30, text: '🎈 +10', life: 1.2, big: false, color: '#2f9e44' });
+          beep(700, 0.09, 'sine');
+          for (let k = 0; k < 12; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const sp = 60 + Math.random() * 160;
+            state.bits.push({
+              x: bo.x, y: bo.y,
+              vx: Math.cos(ang) * sp,
+              vy: Math.sin(ang) * sp - 40,
+              life: 0.5 + Math.random() * 0.4,
+              size: 3 + Math.random() * 4,
+              color: 'hsl(' + bo.hue + ', 90%, 62%)',
+            });
+          }
+          balloonHit = true;
+          break;
+        }
+      }
+      if (balloonHit) {
+        state.arrows.splice(i, 1);
+        continue;
+      }
+
+      const bd = state.bird;
+      if (bd.active && Math.hypot(a.x - bd.x, a.y - bd.y) < 32) {
+        bd.active = false;
+        state.birdTimer = 9 + Math.random() * 9;
+        state.points += 15;
+        state.earned += 15;
+        if (state.earned > state.best) state.best = state.earned;
+        updateHud();
+        saveStore();
+        state.texts.push({ x: bd.x, y: bd.y - 34, text: '🐦 +15', life: 1.2, big: true, color: '#2f9e44' });
+        beep(880, 0.1, 'sine');
+        for (let k = 0; k < 14; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const sp = 60 + Math.random() * 200;
+          state.bits.push({
+            x: bd.x, y: bd.y,
+            vx: Math.cos(ang) * sp,
+            vy: Math.sin(ang) * sp - 60,
+            life: 0.5 + Math.random() * 0.4,
+            size: 3 + Math.random() * 4,
+            color: '#8a6d3b',
+          });
+        }
+        state.arrows.splice(i, 1);
+        continue;
+      }
+
+      if (a.y > ground) {
+        if (a.bounces > 0) {
+          a.bounces--;
+          a.y = ground - 1;
+          a.vy = -Math.abs(a.vy) * 0.62;
+          a.vx *= 0.92;
+          beep(220, 0.06, 'triangle');
+          continue;
+        }
+        dust(a.x);
+        state.streak = 0;
+        state.arrows.splice(i, 1);
+        continue;
+      }
+      if (a.x > W + 120 || a.x < -120 || a.y < -400) {
+        state.arrows.splice(i, 1);
+      }
+    }
+
+    for (let i = state.bits.length - 1; i >= 0; i--) {
+      const p = state.bits[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 300 * dt;
+      if (p.life <= 0) state.bits.splice(i, 1);
+    }
+
+    for (let i = state.texts.length - 1; i >= 0; i--) {
+      const t = state.texts[i];
+      t.life -= dt;
+      t.y -= 45 * dt;
+      if (t.life <= 0) state.texts.splice(i, 1);
+    }
+  }
+
+  function hitTarget(arrow, dist, t) {
+    const ring = ringIndexFromDist(dist, t.r);
+    const base = ringValue(ring) + state.upg.bonus;
+    let points = base * multiplier();
+    const golden = state.upg.gold > 0 && ring === 0;
+    if (golden) points *= 2;
+    if (state.upg.crystal > 0 && ring === 0) points += 5 * state.upg.crystal;
+    if (state.upg.e_center > 0 && ring === 0) points += state.upg.e_center;
+    points += state.upg.e_points;
+    let goldRush = false;
+    if (state.upg.goldrush > 0 && state.goldPhase) {
+      points *= 2;
+      goldRush = true;
+    }
+    let lucky = false;
+    if (state.upg.luck > 0 && Math.random() < 0.22) {
+      points += 5;
+      lucky = true;
+    }
+
+    state.streak++;
+    let serieBonus = 0;
+    if (state.upg.serie > 0 && state.streak % 3 === 0) {
+      serieBonus = 5 * state.upg.serie;
+      points += serieBonus;
+    }
+
+    state.hits++;
+    let jackpot = 0;
+    if (state.upg.jackpot > 0 && state.hits % 10 === 0) {
+      jackpot = 20;
+      points += jackpot;
+    }
+    let chestBonus = 0;
+    if (state.upg.chest > 0 && state.hits % 25 === 0) {
+      chestBonus = 50;
+      points += chestBonus;
+    }
+
+    if (state.upg.growth > 0) {
+      points += state.growth;
+      if (state.hits % 10 === 0) {
+        state.growth++;
+        state.texts.push({
+          x: t.x, y: t.y - t.r * 0.75,
+          text: '📈 Schneeball: +1 dauerhaft!', life: 1.5, big: false, color: '#5f3dc4'
+        });
+      }
+    }
+
+    if (state.upg.wheel > 0 && Math.random() < 0.12) {
+      const win = [5, 10, 20][Math.floor(Math.random() * 3)];
+      points += win;
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 1.3,
+        text: '🎲 Würfel +' + win, life: 1.3, big: false, color: '#5f3dc4'
+      });
+      beep(760, 0.1, 'triangle');
+    }
+
+    if (state.upg.turbo > 0) points += 5;
+
+    if (state.upg.fw > 0) {
+      for (let f = 0; f < 18; f++) {
+        const ang = Math.random() * Math.PI * 2;
+        const sp = 90 + Math.random() * 260;
+        state.bits.push({
+          x: arrow.x, y: arrow.y,
+          vx: Math.cos(ang) * sp,
+          vy: Math.sin(ang) * sp,
+          life: 0.5 + Math.random() * 0.5,
+          size: 3 + Math.random() * 4,
+          color: 'hsl(' + Math.round(Math.random() * 360) + ', 95%, 62%)',
+        });
+      }
+      beep(1200 + points * 20, 0.12, 'sine');
+    }
+
+    if (state.upg.dog > 0) {
+      state.dogJump = 1;
+      beep(420, 0.07, 'square');
+      setTimeout(function () { beep(320, 0.09, 'square'); }, 90);
+    }
+
+    let crit = false;
+    if (state.upg.crit > 0 && Math.random() < 0.12 * state.upg.crit) {
+      points *= 3;
+      crit = true;
+    }
+
+    if (state.upg.spar > 0) {
+      points = Math.round(points * (1 + 0.15 * state.upg.spar));
+    }
+
+    if (state.upg.ice > 0) state.freeze = 2 + 2 * state.upg.iceplus;
+
+    if (state.upg.confetti > 0 && ringValue(ring) >= 5) {
+      for (let c = 0; c < 40; c++) {
+        state.bits.push({
+          x: t.x + (Math.random() - 0.5) * t.r * 2,
+          y: t.y - t.r * 0.6,
+          vx: (Math.random() - 0.5) * 220,
+          vy: -80 - Math.random() * 200,
+          life: 1.1 + Math.random() * 0.9,
+          size: 4 + Math.random() * 4,
+          color: 'hsl(' + Math.round(Math.random() * 360) + ', 90%, 60%)',
+        });
+      }
+      beep(1320, 0.18, 'sine');
+    }
+
+    state.points += points;
+    state.earned += points;
+    if (state.earned > state.best) state.best = state.earned;
+    updateHud();
+    saveStore();
+
+    t.flash = 0.28;
+    state.texts.push({
+      x: t.x, y: t.y - t.r * 0.25,
+      text: '+' + points,
+      life: 1.1,
+      big: base >= 4,
+      color: base >= 4 ? '#d81f1f' : '#12445e'
+    });
+    if (lucky) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 0.45,
+        text: '🍀 +5 Glück!', life: 1.3, big: false, color: '#2f9e44'
+      });
+    }
+    if (golden) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 0.62,
+        text: '🌟 Mitte zählt doppelt!', life: 1.2, big: false, color: '#c98a00'
+      });
+    }
+    if (goldRush) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 0.44,
+        text: '🌟 GOLDRAUSCH ×2!', life: 1.3, big: false, color: '#b8860b'
+      });
+    }
+    if (serieBonus > 0) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 0.8,
+        text: '🏆 Serie +' + serieBonus, life: 1.3, big: false, color: '#e8590c'
+      });
+    }
+    if (jackpot > 0) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 0.98,
+        text: '🎁 Jackpot +' + jackpot, life: 1.4, big: false, color: '#c2255c'
+      });
+    }
+    if (chestBonus > 0) {
+      state.texts.push({
+        x: t.x, y: t.y + t.r * 1.12,
+        text: '🎁 Schatzkiste +' + chestBonus, life: 1.6, big: false, color: '#b8860b'
+      });
+    }
+    if (crit) {
+      state.texts.push({
+        x: t.x, y: t.y - t.r * 0.5,
+        text: '💥 KRITISCH!', life: 1.3, big: true, color: '#e8590c'
+      });
+    }
+
+    beep(320 + base * 130, 0.12, 'triangle');
+    if (base === 5) setTimeout(function () { beep(1200, 0.16, 'sine'); }, 90);
+
+    for (let i = 0; i < 8 + base * 3; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 60 + Math.random() * 220;
+      state.bits.push({
+        x: arrow.x, y: arrow.y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp - 60,
+        life: 0.4 + Math.random() * 0.5,
+        size: 3 + Math.random() * 4,
+        color: RING_COLORS[4 - ring],
+      });
+    }
+  }
+
+  function dust(x) {
+    for (let i = 0; i < 6; i++) {
+      state.bits.push({
+        x: x, y: ground,
+        vx: (Math.random() - 0.5) * 140,
+        vy: -Math.random() * 120,
+        life: 0.35,
+        size: 3 + Math.random() * 3,
+        color: '#b9a77e',
+      });
+    }
+  }
+
+  function updateHud() {
+    scoreEl.textContent = 'Punkte: ' + state.points;
+    bestEl.textContent = 'Bester: ' + state.best;
+    renderShop();
+  }
+
+  /* ---------- Zeichnen ---------- */
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawSky();
+    drawGround();
+    for (const t of targets) drawTargetStand(t);
+    for (const t of targets) drawTarget(t);
+    drawBird();
+    drawBalloons();
+    for (const p of state.bits) drawBit(p);
+    drawDog();
+    drawBow();
+    if (state.dragging) drawAim();
+    for (const a of state.arrows) drawArrow(a);
+    drawTexts();
+    drawHint();
+    drawGoldMeter();
+  }
+
+  function drawGoldMeter() {
+    if (state.upg.goldrush <= 0) return;
+    const bw = 200, bh = 16;
+    const bx = W / 2 - bw / 2, by = 18;
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    roundRect(bx, by, bw, bh, 8);
+    ctx.fill();
+    const p = state.goldPhase ? 1 : state.goldT / 10;
+    ctx.fillStyle = state.goldPhase ? '#ffc400' : '#a5b8c9';
+    roundRect(bx + 2, by + 2, (bw - 4) * Math.max(0, Math.min(1, p)), bh - 4, 6);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = state.goldPhase ? '#8a6100' : '#4a5d70';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(state.goldPhase ? '🌟 GOLDRAUSCH! ×2' : 'Goldrausch lädt …', W / 2, by + bh / 2 + 1);
+  }
+
+  function drawSky() {
+    const g = ctx.createLinearGradient(0, 0, 0, ground);
+    g.addColorStop(0, '#8fd6ff');
+    g.addColorStop(1, '#ddf4ff');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, ground + 1);
+
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    const t = state.time * 12;
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 320 + t) % (W + 400)) - 120;
+      const y = 70 + i * 55;
+      const s = 0.7 + (i % 2) * 0.35;
+      circle(x, y, 34 * s);
+      circle(x + 34 * s, y + 6 * s, 26 * s);
+      circle(x - 32 * s, y + 8 * s, 24 * s);
+      circle(x + 8 * s, y - 12 * s, 24 * s);
+    }
+  }
+
+  function drawGround() {
+    const g = ctx.createLinearGradient(0, ground, 0, H);
+    g.addColorStop(0, '#6ec46e');
+    g.addColorStop(1, '#3f9a45');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, ground, W, H - ground);
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, ground);
+    ctx.lineTo(W, ground);
+    ctx.stroke();
+  }
+
+  function circle(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTargetStand(t) {
+    const poleW = Math.max(10, t.r * 0.12);
+    ctx.fillStyle = '#8a5a2f';
+    ctx.fillRect(t.x - poleW / 2, t.y, poleW, ground - t.y);
+    ctx.fillStyle = '#6d4522';
+    ctx.beginPath();
+    ctx.ellipse(t.x, ground, t.r * 0.42, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTarget(t) {
+    ctx.save();
+    ctx.translate(t.x, t.y);
+
+    ctx.fillStyle = 'rgba(0,0,0,.15)';
+    ctx.beginPath();
+    ctx.ellipse(0, t.r * 0.15, t.r, t.r, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (state.upg.spin > 0) {
+      ctx.save();
+      ctx.rotate(state.time * 0.6);
+    }
+    for (let k = 0; k < 5; k++) {
+      const rad = t.r * Math.pow(1 - k * 0.2, 1 / centerPow());
+      ctx.fillStyle = state.upg.paint > 0
+        ? 'hsl(' + (180 + k * 58) + ', 82%, ' + (76 - k * 7) + '%)'
+        : RING_COLORS[k];
+      if (state.upg.hue > 0) {
+        ctx.fillStyle = 'hsl(' + ((state.time * 60 + k * 58) % 360) + ', 85%, ' + (74 - k * 6) + '%)';
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    if (state.upg.spin > 0) ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k < 5; k++) {
+      const rad = t.r * Math.pow(1 - k * 0.2 - 0.1, 1 / centerPow());
+      ctx.fillStyle = RING_TEXT[k];
+      ctx.font = '800 ' + Math.round(t.r * 0.16) + 'px system-ui, sans-serif';
+      ctx.fillText(String(k + 1), rad, 0);
+    }
+
+    if (state.freeze > 0) {
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = '#9fd8ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(230,248,255,.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.r - 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (state.upg.goldrush > 0 && state.goldPhase) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 8);
+      ctx.globalAlpha = 0.35 + pulse * 0.3;
+      ctx.fillStyle = '#ffd700';
+      ctx.beginPath();
+      ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffcf00';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (t.flash > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + Math.min(1, t.flash * 3) + ')';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, t.r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawBird() {
+    const b = state.bird;
+    if (!b.active) return;
+    const wing = Math.sin(b.flap) * 12;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.scale(b.dir, 1);
+    ctx.strokeStyle = '#2b2b33';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-22, wing);
+    ctx.quadraticCurveTo(-9, -15, 0, 0);
+    ctx.quadraticCurveTo(9, -15, 22, wing);
+    ctx.stroke();
+    ctx.fillStyle = '#2b2b33';
+    ctx.beginPath();
+    ctx.arc(0, 3, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawDog() {
+    if (state.upg.dog <= 0) return;
+    const j = Math.min(1, Math.max(0, state.dogJump));
+    const lift = Math.sin(j * Math.PI) * 80;
+    const x = Math.max(60, bow.x - 150);
+    const y = ground - lift;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = 'rgba(0,0,0,.12)';
+    ctx.beginPath();
+    ctx.ellipse(0, lift + 4, 36, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#c07a3a';
+    ctx.beginPath();
+    ctx.ellipse(0, -22, 32, 21, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(28, -38, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#8f5624';
+    ctx.beginPath();
+    ctx.ellipse(20, -52, 7, 12, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#c07a3a';
+    ctx.fillRect(-22, -8, 9, 16);
+    ctx.fillRect(6, -8, 9, 16);
+
+    ctx.strokeStyle = '#8f5624';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-30, -30);
+    ctx.quadraticCurveTo(-46, -44 + j * 14, -40, -54 + j * 16);
+    ctx.stroke();
+
+    ctx.fillStyle = '#2b2b33';
+    ctx.beginPath();
+    ctx.arc(34, -42, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawBalloons() {
+    for (const bo of state.balloons) {
+      ctx.strokeStyle = 'rgba(60,60,90,.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bo.x, bo.y + bo.r);
+      ctx.quadraticCurveTo(bo.x + 6, bo.y + bo.r + 18, bo.x, bo.y + bo.r + 34);
+      ctx.stroke();
+
+      const g = ctx.createRadialGradient(
+        bo.x - bo.r * 0.3, bo.y - bo.r * 0.35, bo.r * 0.15,
+        bo.x, bo.y, bo.r
+      );
+      g.addColorStop(0, 'hsl(' + bo.hue + ', 95%, 82%)');
+      g.addColorStop(1, 'hsl(' + bo.hue + ', 85%, 55%)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(bo.x, bo.y, bo.r * 0.9, bo.r, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBit(p) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.6));
+    ctx.fillStyle = p.color;
+    circle(p.x, p.y, p.size);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTexts() {
+    for (const t of state.texts) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, t.life * 1.4));
+      ctx.fillStyle = t.color || '#12445e';
+      ctx.font = '900 ' + (t.big ? 42 : 28) + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(t.text, t.x, t.y);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawBow() {
+    const aim = state.dragging ? getAim() : null;
+    const pull = aim ? aim.pull : 0;
+    const tilt = aim ? aim.angle * 0.35 : 0;
+
+    ctx.save();
+    ctx.translate(bow.x, bow.y);
+    ctx.rotate(tilt);
+
+    ctx.strokeStyle = '#8a4b1f';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, bow.r, -Math.PI / 2.6, Math.PI / 2.6);
+    ctx.stroke();
+    ctx.strokeStyle = '#c98338';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, bow.r, -Math.PI / 2.6, Math.PI / 2.6);
+    ctx.stroke();
+
+    const ty = Math.sin(Math.PI / 2.6) * bow.r;
+    const tx = Math.cos(Math.PI / 2.6) * bow.r;
+    ctx.strokeStyle = '#f4f1e8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(tx, -ty);
+    ctx.lineTo(-pull, 0);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    if (state.dragging) {
+      ctx.strokeStyle = '#e8c08a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-pull, 0);
+      ctx.lineTo(70, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#3b2a1a';
+      ctx.beginPath();
+      ctx.moveTo(84, 0);
+      ctx.lineTo(68, -9);
+      ctx.lineTo(68, 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    drawArcher();
+  }
+
+  function drawArcher() {
+    ctx.save();
+    const x = bow.x;
+    const y = bow.y;
+    ctx.strokeStyle = '#2f3b52';
+    ctx.fillStyle = '#2f3b52';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 16, ground);
+    ctx.lineTo(x - 6, y + 50);
+    ctx.moveTo(x - 46, ground);
+    ctx.lineTo(x - 6, y + 50);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 50);
+    ctx.lineTo(x - 10, y + 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x - 12, y - 14, 17, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd9b0';
+    ctx.fill();
+    ctx.strokeStyle = '#2f3b52';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y + 10);
+    ctx.lineTo(x + 10, y + 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAim() {
+    const aim = getAim();
+    if (!aim) return;
+
+    let x = bow.x + Math.cos(aim.angle) * 34;
+    let y = bow.y + Math.sin(aim.angle) * 34;
+    let vx = aim.vx, vy = aim.vy;
+    const dt = 0.045;
+    const g = gravityNow();
+    const dots = 26 + state.upg.aim * 18;
+    let tLife = 0;
+    for (let i = 0; i < dots; i++) {
+      tLife += dt;
+      let gg = g;
+      if (state.upg.steady > 0 && tLife < 0.4) gg *= 0.12;
+      vy += gg * dt;
+      x += vx * dt;
+      y += vy * dt;
+      if (y > ground) break;
+      ctx.globalAlpha = 0.6 * (1 - i / (dots + 6));
+      ctx.fillStyle = '#ffffff';
+      circle(x, y, Math.max(1, i === 0 ? 5 : 4 - i * 0.06));
+    }
+    ctx.globalAlpha = 1;
+
+    if (state.upg.eagle > 0) {
+      let ex = bow.x + Math.cos(aim.angle) * 34;
+      let ey = bow.y + Math.sin(aim.angle) * 34;
+      let evx = aim.vx, evy = aim.vy;
+      const h = 1 / 200;
+      let spot = null;
+      let life = 0;
+      for (let i = 0; i < 500; i++) {
+        life += h;
+        let gg = g;
+        if (state.upg.steady > 0 && life < 0.4) gg *= 0.12;
+        evy += gg * h;
+        ex += evx * h;
+        ey += evy * h;
+        for (const t of targets) {
+          if (Math.hypot(ex - t.x, ey - t.y) < t.r) { spot = { x: ex, y: ey }; break; }
+        }
+        if (spot || ey > ground) break;
+      }
+      if (spot) {
+        ctx.strokeStyle = '#ff3b6b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(spot.x - 16, spot.y);
+        ctx.lineTo(spot.x + 16, spot.y);
+        ctx.moveTo(spot.x, spot.y - 16);
+        ctx.lineTo(spot.x, spot.y + 16);
+        ctx.stroke();
+      }
+    }
+
+    const bw = 160, bh = 14;
+    const bx = bow.x - 80, by = ground - 34;
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    roundRect(bx, by, bw, bh, 7);
+    ctx.fill();
+    ctx.fillStyle = 'hsl(' + (120 - aim.power * 120) + ' 85% 50%)';
+    roundRect(bx + 2, by + 2, (bw - 4) * aim.power, bh - 4, 5);
+    ctx.fill();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawArrow(a) {
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(a.angle);
+    if (state.upg.rainbow > 0) {
+      ctx.strokeStyle = 'hsl(' + Math.round((state.time * 200 + a.x) % 360) + ' 95% 58%)';
+    } else {
+      ctx.strokeStyle = '#e8c08a';
+    }
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-46, 0);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#3b2a1a';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-2, -8);
+    ctx.lineTo(-2, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff5a5a';
+    ctx.beginPath();
+    ctx.moveTo(-46, 0);
+    ctx.lineTo(-60, -9);
+    ctx.lineTo(-40, 0);
+    ctx.lineTo(-60, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHint() {
+    if (!state.hint) return;
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#123';
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Ziehe nach hinten und lass los!', bow.x + 70, bow.y - 90);
+    ctx.fillText('Punkte sammeln → im Shop einkaufen!', bow.x + 70, bow.y - 62);
+    ctx.restore();
+  }
+
+  /* ---------- Schleife ---------- */
+  let last = 0;
+  function loop(now) {
+    if (!last) last = now;
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- Start ---------- */
+  resize();
+  if (state.upg.target2 > 0) {
+    targets.push(makeTarget(0.8, 0.7, Math.PI));
+    resize();
+  }
+  if (state.upg.target3 > 0) {
+    targets.push(makeTarget(0.8, 0.22, Math.PI * 0.5));
+    resize();
+  }
+  if (state.upg.target4 > 0) {
+    targets.push(makeTarget(0.45, 0.18, Math.PI * 1.2));
+    resize();
+  }
+  if (state.upg.target5 > 0) {
+    targets.push(makeTarget(0.5, 0.72, Math.PI * 0.4));
+    resize();
+  }
+  for (const t of targets) t.y = t.baseY;
+  updateHud();
+  if (window.innerWidth < 760) shopEl.classList.add('hidden');
+  if (state.best > 0) state.hint = false;
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

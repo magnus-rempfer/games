@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sternen-Raser</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #87ceeb;
+      font-family: "Comic Sans MS", "Trebuchet MS", sans-serif;
+      text-align: center;
+      color: #222;
+    }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    p.hinweis { margin: 0 0 12px; font-size: 1rem; }
+    #spiel {
+      position: relative;
+      display: inline-block;
+      border: 6px solid #fff;
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(0,0,0,.3);
+      overflow: hidden;
+      background: #555;
+    }
+    canvas {
+      display: block;
+      width: 400px;
+      max-width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+    #info {
+      font-size: 1.2rem;
+      font-weight: bold;
+      background: rgba(255,255,255,.85);
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 10px;
+      margin-top: 12px;
+    }
+    #touch {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+    }
+    #touch button {
+      width: 90px;
+      height: 60px;
+      font-size: 1.8rem;
+      border: none;
+      border-radius: 12px;
+      background: #fff;
+      color: #333;
+      touch-action: none;
+    }
+    #touch button.gross {
+      width: 130px;
+      height: 70px;
+      font-size: 2rem;
+      background: #ffd93d;
+    }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,.72);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    #overlay.versteckt { display: none; }
+    #overlay p { font-size: 1.6rem; margin: 0; }
+    #overlay button {
+      font-size: 1.2rem;
+      padding: 10px 22px;
+      border: none;
+      border-radius: 12px;
+      background: #ffd93d;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    #upgrades {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    #upgrades button {
+      font-family: inherit;
+      font-size: 0.95rem;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 10px;
+      background: #fff;
+      color: #222;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(0,0,0,.2);
+    }
+    #upgrades button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚗 Sternen-Raser 🚗</h1>
+  <p class="hinweis">Mit ← → oder A / D fahren. Mit der <b>großen Taste (Leertaste)</b> oder dem gelben Knopf schießen. Alle 9 Upgrades sind immer aktiv! ⚡🧲🚀🛡️</p>
+
+  <div id="spiel">
+    <canvas id="canvas" width="400" height="600"></canvas>
+    <div id="overlay">
+      <p>Bereit, Zombies zu jagen?</p>
+      <button id="start">Los geht's!</button>
+    </div>
+  </div>
+
+  <div id="touch">
+    <button id="links" aria-label="nach links">◀</button>
+    <button id="schuss" class="gross" aria-label="schießen">💥</button>
+    <button id="rechts" aria-label="nach rechts">▶</button>
+  </div>
+
+  <div id="info">Punkte: 0 | Leben: 3</div>
+
+  <div id="upgrades">
+    <button id="upgrade-schnell">🔫 Schneller Schuss ✓ Immer aktiv</button>
+    <button id="upgrade-doppel">⚡ Doppelschuss ✓ Immer aktiv</button>
+    <button id="upgrade-durch">💥 Durchschuss ✓ Immer aktiv</button>
+    <button id="upgrade-magnet">🧲 Sterne-Magnet ✓ Immer aktiv</button>
+    <button id="upgrade-turbo">🚀 Turbo-Fahrt ✓ Immer aktiv</button>
+    <button id="upgrade-punkte">⭐ Doppelte Punkte ✓ Immer aktiv</button>
+    <button id="upgrade-herz">🛡️ Extra-Herz ✓ Immer aktiv</button>
+    <button id="upgrade-bremse">🐢 Zombie-Bremse ✓ Immer aktiv</button>
+    <button id="upgrade-gross">💣 Riesenkugel ✓ Immer aktiv</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const info = document.getElementById("info");
+    const overlay = document.getElementById("overlay");
+    const startKnopf = document.getElementById("start");
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const STRASSE_LINKS = 55;
+    const STRASSE_RECHTS = W - 55;
+
+    let auto, zombies, sterne, kugeln, punkte, leben, spielLaeuft, zeit, spawnZeit, streifenVersatz, schussKuehl;
+    let schnellLevel = 1, doppelLevel = 1, durchLevel = 1, magnetLevel = 1, turboLevel = 1, doppelPunkteLevel = 1;
+    let extraHerzLevel = 1, bremseLevel = 1, grosseKugelLevel = 1;
+    let tasteLinks = false, tasteRechts = false;
+
+    function neuStarten() {
+      auto = { x: W / 2 - 30, y: H - 105, w: 60, h: 95, speed: turboLevel > 0 ? 10 : 7, sicher: 0 };
+      zombies = [];
+      sterne = [];
+      kugeln = [];
+      schussKuehl = 0;
+      schnellLevel = 1;
+      doppelLevel = 1;
+      durchLevel = 1;
+      magnetLevel = 1;
+      turboLevel = 1;
+      doppelPunkteLevel = 1;
+      extraHerzLevel = 1;
+      bremseLevel = 1;
+      grosseKugelLevel = 1;
+      punkte = 0;
+      leben = extraHerzLevel > 0 ? 4 : 3;
+      zeit = 0;
+      spawnZeit = 0;
+      streifenVersatz = 0;
+      spielLaeuft = true;
+      overlay.classList.add("versteckt");
+      aktualisiereInfo();
+      requestAnimationFrame(schleife);
+    }
+
+    function aktualisiereInfo() {
+      info.textContent = "Punkte: " + punkte + " | Leben: " + "❤".repeat(leben);
+    }
+
+    function aktualisiereUpgrades() {
+      const knoepfe = [
+        ["upgrade-schnell", "🔫 Schneller Schuss"],
+        ["upgrade-doppel", "⚡ Doppelschuss"],
+        ["upgrade-durch", "💥 Durchschuss"],
+        ["upgrade-magnet", "🧲 Sterne-Magnet"],
+        ["upgrade-turbo", "🚀 Turbo-Fahrt"],
+        ["upgrade-punkte", "⭐ Doppelte Punkte"],
+        ["upgrade-herz", "🛡️ Extra-Herz"],
+        ["upgrade-bremse", "🐢 Zombie-Bremse"],
+        ["upgrade-gross", "💣 Riesenkugel"]
+      ];
+      for (const [id, name] of knoepfe) {
+        const knopf = document.getElementById(id);
+        knopf.textContent = name + " ✓ Immer aktiv";
+        knopf.disabled = true;
+      }
+    }
+
+    function schiessen() {
+      if (!spielLaeuft || schussKuehl > 0) return;
+
+      const breite = grosseKugelLevel > 0 ? 14 : 8;
+      const hoehe = grosseKugelLevel > 0 ? 26 : 18;
+      const mitte = auto.x + auto.w / 2 - breite / 2;
+      const maxTreffer = durchLevel > 0 ? 2 : 1;
+      const neueKugel = (x) => ({ x: x, y: auto.y, w: breite, h: hoehe, v: -11, treffer: 0, maxTreffer: maxTreffer });
+
+      if (doppelLevel > 0) {
+        kugeln.push(neueKugel(mitte - 14));
+        kugeln.push(neueKugel(mitte + 14));
+      } else {
+        kugeln.push(neueKugel(mitte));
+      }
+
+      schussKuehl = schnellLevel > 0 ? 4 : 12;
+    }
+
+    function zufall(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function autoZeichnen(x, y, w, h, farbe, fenster) {
+      ctx.fillStyle = "#111";
+      ctx.fillRect(x + 6, y + 8, 10, 20);
+      ctx.fillRect(x + w - 16, y + 8, 10, 20);
+      ctx.fillRect(x + 6, y + h - 28, 10, 20);
+      ctx.fillRect(x + w - 16, y + h - 28, 10, 20);
+
+      ctx.fillStyle = farbe;
+      ctx.fillRect(x, y, w, h);
+
+      ctx.fillStyle = fenster;
+      ctx.fillRect(x + 8, y + 14, w - 16, 24);
+      ctx.fillRect(x + 8, y + 52, w - 16, 20);
+
+      ctx.fillStyle = "#fff9b0";
+      ctx.fillRect(x + 6, y + h - 14, 12, 8);
+      ctx.fillRect(x + w - 18, y + h - 14, 12, 8);
+      ctx.fillStyle = "#ff5252";
+      ctx.fillRect(x + 6, y + 4, 12, 7);
+      ctx.fillRect(x + w - 18, y + 4, 12, 7);
+    }
+
+    function zombieZeichnen(x, y, w, h) {
+      ctx.fillStyle = "#7cb342";
+      ctx.fillRect(x + 8, y + 30, w - 16, h - 30);
+      ctx.fillRect(x + 2, y + 38, 10, 34);
+      ctx.fillRect(x + w - 12, y + 38, 10, 34);
+
+      ctx.fillStyle = "#9ccc65";
+      ctx.fillRect(x + 10, y + 4, w - 20, 28);
+
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x + 15, y + 12, 8, 8);
+      ctx.fillRect(x + w - 23, y + 12, 8, 8);
+      ctx.fillStyle = "#c62828";
+      ctx.fillRect(x + 17, y + 14, 4, 4);
+      ctx.fillRect(x + w - 21, y + 14, 4, 4);
+
+      ctx.fillStyle = "#33691e";
+      ctx.fillRect(x + 12, y + h - 12, 12, 12);
+      ctx.fillRect(x + w - 24, y + h - 12, 12, 12);
+    }
+
+    function sternZeichnen(x, y, r) {
+      ctx.fillStyle = "#ffd93d";
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const winkel = (Math.PI / 5) * i - Math.PI / 2;
+        const radius = i % 2 === 0 ? r : r / 2;
+        const px = x + Math.cos(winkel) * radius;
+        const py = y + Math.sin(winkel) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#d99b00";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function beruehren(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function spawnen() {
+      const extra = Math.min(zeit / 1000 / 25, 2);
+      const x = zufall(STRASSE_LINKS + 10, STRASSE_RECHTS - 60);
+
+      if (Math.random() < 0.6) {
+        zombies.push({
+          x: x,
+          y: -90,
+          w: 50,
+          h: 90,
+          v: (zufall(2.5, 4.5) + extra) * (bremseLevel > 0 ? 0.75 : 1)
+        });
+      } else {
+        sterne.push({ x: x + 5, y: -20, r: 16, v: zufall(3, 4.5) + extra });
+      }
+    }
+
+    function zeichneWelt() {
+      ctx.fillStyle = "#5fbf5f";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = "#4a4a4a";
+      ctx.fillRect(STRASSE_LINKS, 0, STRASSE_RECHTS - STRASSE_LINKS, H);
+
+      ctx.fillStyle = "#fff";
+      for (let y = streifenVersatz - 60; y < H; y += 90) {
+        ctx.fillRect(W / 2 - 5, y, 10, 45);
+      }
+
+      ctx.fillStyle = "#e8e8e8";
+      ctx.fillRect(STRASSE_LINKS - 8, 0, 8, H);
+      ctx.fillRect(STRASSE_RECHTS, 0, 8, H);
+    }
+
+    function schleife() {
+      if (!spielLaeuft) return;
+
+      zeit += 16;
+      streifenVersatz = (streifenVersatz + 4) % 90;
+
+      if (tasteLinks) auto.x -= auto.speed;
+      if (tasteRechts) auto.x += auto.speed;
+      auto.x = Math.max(STRASSE_LINKS + 4, Math.min(STRASSE_RECHTS - auto.w - 4, auto.x));
+      if (auto.sicher > 0) auto.sicher--;
+      if (schussKuehl > 0) schussKuehl--;
+
+      spawnZeit++;
+      if (spawnZeit > 55) {
+        spawnZeit = 0;
+        spawnen();
+      }
+
+      for (let i = kugeln.length - 1; i >= 0; i--) {
+        const k = kugeln[i];
+        k.y += k.v;
+        if (k.y < -30) {
+          kugeln.splice(i, 1);
+          continue;
+        }
+        for (let j = zombies.length - 1; j >= 0; j--) {
+          if (beruehren(k, zombies[j])) {
+            zombies.splice(j, 1);
+            k.treffer++;
+            punkte += doppelPunkteLevel > 0 ? 40 : 20;
+            aktualisiereInfo();
+            if (k.treffer >= k.maxTreffer) kugeln.splice(i, 1);
+            break;
+          }
+        }
+      }
+
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        const h = zombies[i];
+        h.y += h.v;
+        if (h.y > H + 20) {
+          zombies.splice(i, 1);
+          continue;
+        }
+        if (auto.sicher === 0 && beruehren(auto, h)) {
+          leben--;
+          auto.sicher = 70;
+          zombies.splice(i, 1);
+          aktualisiereInfo();
+          if (leben <= 0) {
+            spielLaeuft = false;
+            overlay.querySelector("p").textContent = "Autsch! Du hast " + punkte + " Punkte!";
+            startKnopf.textContent = "Nochmal spielen";
+            overlay.classList.remove("versteckt");
+            return;
+          }
+        }
+      }
+
+      for (let i = sterne.length - 1; i >= 0; i--) {
+        const s = sterne[i];
+        s.y += s.v;
+        if (magnetLevel > 0 && s.y > auto.y - 200 && s.y < auto.y) {
+          s.x += (auto.x + auto.w / 2 - s.x) * 0.06;
+        }
+        if (s.y > H + 30) {
+          sterne.splice(i, 1);
+          continue;
+        }
+        const sternKasten = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
+        if (beruehren(auto, sternKasten)) {
+          punkte += doppelPunkteLevel > 0 ? 20 : 10;
+          aktualisiereInfo();
+          sterne.splice(i, 1);
+        }
+      }
+
+      zeichneWelt();
+
+      for (const s of sterne) sternZeichnen(s.x, s.y, s.r);
+
+      for (const z of zombies) zombieZeichnen(z.x, z.y, z.w, z.h);
+
+      for (const k of kugeln) {
+        ctx.fillStyle = "#fff200";
+        ctx.fillRect(k.x, k.y, k.w, k.h);
+      }
+
+      if (auto.sicher === 0 || Math.floor(auto.sicher / 6) % 2 === 0) {
+        autoZeichnen(auto.x, auto.y, auto.w, auto.h, "#2e7dff", "#b3e5fc");
+      }
+
+      requestAnimationFrame(schleife);
+    }
+
+    function tasteSetzen(event, wert) {
+      if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+        tasteLinks = wert;
+        event.preventDefault();
+      }
+      if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+        tasteRechts = wert;
+        event.preventDefault();
+      }
+      if (event.key === " " || event.code === "Space") {
+        event.preventDefault();
+        schiessen();
+      }
+    }
+
+    window.addEventListener("keydown", (event) => tasteSetzen(event, true));
+    window.addEventListener("keyup", (event) => tasteSetzen(event, false));
+
+    const linksKnopf = document.getElementById("links");
+    const rechtsKnopf = document.getElementById("rechts");
+    const schussKnopf = document.getElementById("schuss");
+
+    linksKnopf.addEventListener("pointerdown", (event) => { event.preventDefault(); tasteLinks = true; });
+    rechtsKnopf.addEventListener("pointerdown", (event) => { event.preventDefault(); tasteRechts = true; });
+    schussKnopf.addEventListener("pointerdown", (event) => { event.preventDefault(); schiessen(); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((name) => {
+      linksKnopf.addEventListener(name, () => { tasteLinks = false; });
+      rechtsKnopf.addEventListener(name, () => { tasteRechts = false; });
+    });
+
+    startKnopf.addEventListener("click", neuStarten);
+    aktualisiereUpgrades();
+    zeichneWelt();
+  </script>
+</body>
+</html>
