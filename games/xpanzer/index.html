@@ -38,6 +38,7 @@
 <body>
   <div id="info" class="panel">
     <b>XPANZER</b><br>
+    Level: <span id="level">1</span><br>
     Mineralien: <span id="minerals">50</span><br>
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
     Gegner-Bunker: <span id="enemyHp">100</span> Leben<br>
@@ -209,13 +210,16 @@
       grid.position.y = 0.01;
       scene.add(grid);
 
+      var level = 1;
       var minerals = 50;
       var playerHp = 100;
+      var enemyMaxHp = 100;
       var enemyHp = 100;
       var wallCount = 0;
       var mineralsEl = document.getElementById('minerals');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
+      var levelEl = document.getElementById('level');
       var msgEl = document.getElementById('msg');
 
       function setMsg(t) { if (msgEl) msgEl.textContent = t; }
@@ -223,6 +227,7 @@
         if (mineralsEl) mineralsEl.textContent = minerals;
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
+        if (levelEl) levelEl.textContent = level;
       }
 
       var bullets = [];
@@ -304,8 +309,11 @@
             refresh();
             if (enemyHp <= 0) {
               minerals = minerals + 20;
+              level = level + 1;
+              enemyMaxHp = 100 + (level - 1) * 50;
+              enemyHp = enemyMaxHp;
               refresh();
-              setMsg('Treffer! Der Bunker hat 0 Leben. Du hast gewonnen! +20 Mineralien.');
+              setMsg('Level ' + (level - 1) + ' geschafft! +20 Mineralien. Jetzt Level ' + level + ' mit ' + enemyMaxHp + ' Leben.');
             } else {
               setMsg('Treffer! Der Bunker hat noch ' + enemyHp + ' Leben.');
             }
@@ -350,8 +358,10 @@
       document.body.appendChild(c);
       var g = c.getContext('2d');
 
+      var level = 1;
       var minerals = 50;
       var playerHp = 100;
+      var enemyMaxHp = 100;
       var enemyHp = 100;
       var shots = [];
       var msg = 'Leertaste = schießen';
@@ -359,10 +369,12 @@
       var mineralsEl = document.getElementById('minerals');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
+      var levelEl = document.getElementById('level');
       function refresh() {
         if (mineralsEl) mineralsEl.textContent = minerals;
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
+        if (levelEl) levelEl.textContent = level;
       }
 
       window.addEventListener('keydown', function (e) {
@@ -383,10 +395,11 @@
             refresh();
             if (enemyHp <= 0) {
               minerals = minerals + 20;
+              level = level + 1;
+              enemyMaxHp = 100 + (level - 1) * 50;
+              enemyHp = enemyMaxHp;
               refresh();
-              msg = 'Gewonnen! +20 Mineralien';
-              enemyHp = 100;
-              refresh();
+              msg = 'Level ' + (level - 1) + ' geschafft! Jetzt Level ' + level;
             } else {
               msg = 'Treffer! Bunker hat noch ' + enemyHp + ' Leben';
             }
@@ -431,7 +444,7 @@
         g.fillStyle = '#ddd';
         g.fillRect(660, 205, 120, 12);
         g.fillStyle = '#e74c3c';
-        g.fillRect(660, 205, 120 * (enemyHp / 100), 12);
+        g.fillRect(660, 205, 120 * (enemyHp / enemyMaxHp), 12);
         g.strokeRect(660, 205, 120, 12);
 
         g.fillStyle = '#1f3b57';
