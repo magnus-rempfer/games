@@ -80,10 +80,13 @@
 
   <script src="./three.min.js"></script>
   <script>
-    // Fallback: wenn three.min.js nicht neben der Datei liegt, aus dem Spiel-Ordner laden
-    if (!window.THREE) {
-      document.write('<script src="/home/magnus/neues-spiel/three.min.js"><\/script>');
-    }
+    // Sicherheit: Der Ladebildschirm darf nie für immer stehen bleiben.
+    setTimeout(function () {
+      var box = document.getElementById('loading');
+      if (box) box.style.display = 'none';
+      var st = document.getElementById('status');
+      if (st && !window.THREE) st.textContent = 'Die 3D-Datei (three.min.js) wurde nicht gefunden.';
+    }, 12000);
   </script>
   <script>
     const statusEl = document.getElementById('status');
@@ -245,7 +248,7 @@
       const dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
       camAngle -= dx * 0.01;
-      camHeight = Math.max(4, Math.min(25, camHeight - dy * 0.05);
+      camHeight = Math.max(4, Math.min(25, camHeight - dy * 0.05));
     });
 
     renderer.domElement.addEventListener('touchstart', (e) => {
