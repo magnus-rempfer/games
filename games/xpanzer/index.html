@@ -38,10 +38,10 @@
 <body>
   <div id="info" class="panel">
     <b>XPANZER</b><br>
-    Level: <span id="level">1</span><br>
+    Level: <span id="level">1</span> – <span id="levelName">Roter Bunker</span><br>
     Mineralien: <span id="minerals">50</span><br>
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
-    Gegner-Bunker: <span id="enemyHp">100</span> Leben<br>
+    Gegner: <span id="enemyHp">100</span> Leben<br>
     <small>Wer zuerst 0 Leben hat, verliert.</small>
   </div>
 
@@ -85,6 +85,14 @@
   <!-- 1. Start-Teil: laeuft immer, auch wenn 3D kaputt ist -->
   <script>
     (function () {
+      window.XP_LEVELS = [
+        { name: 'Roter Bunker', color: '#c94b4b', topColor: '#b04040', hex: 0xc94b4b, top: 0xb04040, hp: 100 },
+        { name: 'Blauer Bunker', color: '#4b7fc9', topColor: '#3f6fb0', hex: 0x4b7fc9, top: 0x3f6fb0, hp: 150 },
+        { name: 'Gold-Bunker', color: '#d9a441', topColor: '#ba8730', hex: 0xd9a441, top: 0xba8730, hp: 200 },
+        { name: 'Lila Bunker', color: '#8b5cc9', topColor: '#734aa8', hex: 0x8b5cc9, top: 0x734aa8, hp: 250 },
+        { name: 'Boss-Bunker', color: '#2f2f2f', topColor: '#1a1a1a', hex: 0x2f2f2f, top: 0x1a1a1a, hp: 400 }
+      ];
+
       var loadBox = document.getElementById('loading');
       var bar = document.getElementById('loadBar');
       var txt = document.getElementById('loadText');
@@ -199,9 +207,14 @@
       tank.position.set(0, 0, 6);
       scene.add(tank);
 
+      var levelData = window.XP_LEVELS;
+      function levelInfo() {
+        return levelData[Math.min(level, levelData.length) - 1];
+      }
+
       var bunker = new THREE.Group();
-      addPart(bunker, 0, 0, 0, 0xc94b4b, 4, 2, 4);
-      addPart(bunker, 0, 2, 0, 0xb04040, 3, 1.2, 3);
+      var bunkerBody = addPart(bunker, 0, 0, 0, 0xc94b4b, 4, 2, 4);
+      var bunkerTop = addPart(bunker, 0, 2, 0, 0xb04040, 3, 1.2, 3);
       addPart(bunker, 0, 1, 2.2, 0x333333, 0.8, 0.8, 1.2);
       bunker.position.set(0, 0, -10);
       scene.add(bunker);
@@ -220,6 +233,7 @@
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var levelEl = document.getElementById('level');
+      var nameEl = document.getElementById('levelName');
       var msgEl = document.getElementById('msg');
 
       function setMsg(t) { if (msgEl) msgEl.textContent = t; }
@@ -228,6 +242,15 @@
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (levelEl) levelEl.textContent = level;
+        if (nameEl) nameEl.textContent = levelInfo().name;
+      }
+      function applyLevel() {
+        var info = levelInfo();
+        enemyMaxHp = info.hp;
+        enemyHp = info.hp;
+        bunkerBody.material.color.setHex(info.hex);
+        bunkerTop.material.color.setHex(info.top);
+        refresh();
       }
 
       var bullets = [];
@@ -310,10 +333,8 @@
             if (enemyHp <= 0) {
               minerals = minerals + 20;
               level = level + 1;
-              enemyMaxHp = 100 + (level - 1) * 50;
-              enemyHp = enemyMaxHp;
-              refresh();
-              setMsg('Level ' + (level - 1) + ' geschafft! +20 Mineralien. Jetzt Level ' + level + ' mit ' + enemyMaxHp + ' Leben.');
+              applyLevel();
+              setMsg('Level ' + (level - 1) + ' geschafft! +20 Mineralien. Jetzt ' + levelInfo().name + ' mit ' + enemyMaxHp + ' Leben.');
             } else {
               setMsg('Treffer! Der Bunker hat noch ' + enemyHp + ' Leben.');
             }
@@ -340,7 +361,7 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      refresh();
+      applyLevel();
       window.XPstatus('3D laeuft');
       update();
     }
@@ -359,6 +380,8 @@
       var g = c.getContext('2d');
 
       var level = 1;
+      var levelData = window.XP_LEVELS;
+      function levelInfo2D() { return levelData[Math.min(level, levelData.length) - 1]; }
       var minerals = 50;
       var playerHp = 100;
       var enemyMaxHp = 100;
@@ -370,11 +393,19 @@
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var levelEl = document.getElementById('level');
+      var nameEl = document.getElementById('levelName');
       function refresh() {
         if (mineralsEl) mineralsEl.textContent = minerals;
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (levelEl) levelEl.textContent = level;
+        if (nameEl) nameEl.textContent = levelInfo2D().name;
+      }
+      function applyLevel2D() {
+        var info = levelInfo2D();
+        enemyMaxHp = info.hp;
+        enemyHp = info.hp;
+        refresh();
       }
 
       window.addEventListener('keydown', function (e) {
@@ -396,10 +427,9 @@
             if (enemyHp <= 0) {
               minerals = minerals + 20;
               level = level + 1;
-              enemyMaxHp = 100 + (level - 1) * 50;
-              enemyHp = enemyMaxHp;
+              applyLevel2D();
               refresh();
-              msg = 'Level ' + (level - 1) + ' geschafft! Jetzt Level ' + level;
+              msg = 'Level ' + (level - 1) + ' geschafft! Jetzt ' + levelInfo2D().name;
             } else {
               msg = 'Treffer! Bunker hat noch ' + enemyHp + ' Leben';
             }
@@ -427,9 +457,9 @@
         g.lineWidth = 3;
         g.strokeRect(120, 285, 150, 45);
 
-        g.fillStyle = '#c94b4b';
+        g.fillStyle = levelInfo2D().color;
         g.fillRect(660, 250, 120, 80);
-        g.fillStyle = '#b04040';
+        g.fillStyle = levelInfo2D().topColor;
         g.fillRect(680, 225, 80, 30);
         g.strokeRect(660, 250, 120, 80);
 
@@ -455,7 +485,7 @@
         requestAnimationFrame(loop);
       }
 
-      refresh();
+      applyLevel2D();
       loop();
     }
 
