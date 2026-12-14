@@ -48,20 +48,20 @@
   <div id="shop" class="panel">
     <h3>Shop</h3>
     <div class="item">
-      <button id="buyMauer">Mauer kaufen (10)</button>
+      <button id="buyMauer">Mauer kaufen (50)</button>
       <div class="price">Stellt eine Mauer vor deinen Panzer.</div>
     </div>
     <div class="item">
-      <button id="buyPanzer">Panzer kaufen</button>
-      <div class="price">Preis: ???</div>
+      <button id="buyPanzer">Panzer kaufen (50)</button>
+      <div class="price">Preis: 50 Mineralien</div>
     </div>
     <div class="item">
-      <button id="buyHeli">Hubschrauber kaufen</button>
-      <div class="price">Preis: ???</div>
+      <button id="buyHeli">Hubschrauber kaufen (50)</button>
+      <div class="price">Preis: 50 Mineralien</div>
     </div>
     <div class="item">
-      <button id="buyRakete">Raketen kaufen</button>
-      <div class="price">Preis: ???</div>
+      <button id="buyRakete">Raketen kaufen (50)</button>
+      <div class="price">Preis: 50 Mineralien</div>
     </div>
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
@@ -272,8 +272,8 @@
       }
 
       document.getElementById('buyMauer').addEventListener('click', function () {
-        if (minerals < 10) { setMsg('Nicht genug Mineralien für eine Mauer.'); return; }
-        minerals = minerals - 10;
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Mauer.'); return; }
+        minerals = minerals - 50;
         wallCount = wallCount + 1;
         addBlock(tank.position.x, 0, tank.position.z - 3 - wallCount * 1.2, 0x9a9a9a, 4, 2, 1);
         refresh();
