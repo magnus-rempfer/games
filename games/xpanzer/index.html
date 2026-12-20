@@ -268,7 +268,7 @@
         bullet.position.set(tank.position.x, 1.5, tank.position.z - 2.5);
         scene.add(bullet);
         bullets.push(bullet);
-        setMsg('Schuss! Jeder Treffer macht 10 Schaden.');
+        setMsg('Schuss! Jeder Treffer macht 50 Schaden.');
       }
 
       document.getElementById('buyMauer').addEventListener('click', function () {
@@ -336,7 +336,7 @@
           if (hit) {
             scene.remove(b);
             bullets.splice(i, 1);
-            enemyHp = Math.max(0, enemyHp - 10);
+            enemyHp = Math.max(0, enemyHp - 50);
             refresh();
             if (enemyHp <= 0) {
               minerals = minerals + 20;
@@ -430,7 +430,7 @@
           s.x += 9;
           if (s.x > 660 && s.x < 760 && s.y > 250) {
             shots.splice(i, 1);
-            enemyHp = Math.max(0, enemyHp - 10);
+            enemyHp = Math.max(0, enemyHp - 50);
             refresh();
             if (enemyHp <= 0) {
               minerals = minerals + 20;
