@@ -294,6 +294,9 @@
           e.preventDefault();
           shoot();
         }
+        if (e.key.toLowerCase() === 'g') {
+          setMsg('Du hast G gedrückt! Was soll jetzt passieren? Schreib es mir.');
+        }
       });
       window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
 
