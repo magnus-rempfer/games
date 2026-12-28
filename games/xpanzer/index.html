@@ -44,6 +44,7 @@
     Gegner: <span id="enemyHp">100</span> Leben<br>
     Raketen: <span id="rockets">0</span><br>
     Hubschrauber: <span id="heli">0</span><br>
+    Helfer-Panzer: <span id="helper">0</span><br>
     <small>Wer zuerst 0 Leben hat, verliert.</small>
   </div>
 
@@ -239,11 +240,14 @@
       var rocketCount = 0;
       var heliCount = 0;
       var helis = [];
+      var helperCount = 0;
+      var helpers = [];
       var mineralsEl = document.getElementById('minerals');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var rocketsEl = document.getElementById('rockets');
       var heliEl = document.getElementById('heli');
+      var helperEl = document.getElementById('helper');
       var levelEl = document.getElementById('level');
       var nameEl = document.getElementById('levelName');
       var msgEl = document.getElementById('msg');
@@ -255,6 +259,7 @@
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (rocketsEl) rocketsEl.textContent = rocketCount;
         if (heliEl) heliEl.textContent = heliCount;
+        if (helperEl) helperEl.textContent = helperCount;
         if (levelEl) levelEl.textContent = level;
         if (nameEl) nameEl.textContent = levelInfo().name;
       }
@@ -308,7 +313,25 @@
       function askDetail(name) {
         setMsg(name + ' gibt es noch nicht. Was soll es können und wie viel soll es kosten?');
       }
-      document.getElementById('buyPanzer').addEventListener('click', function () { askDetail('Ein neuer Panzer'); });
+      function createHelper() {
+        var p = new THREE.Group();
+        addPart(p, 0, 0, 0, 0x4a8f3c, 2.2, 0.8, 3.0);
+        addPart(p, 0, 0.8, -0.2, 0x62a84f, 1.4, 0.6, 1.5);
+        addPart(p, 0, 1.0, -1.8, 0x3c6b30, 0.35, 0.35, 1.8);
+        p.userData = { angle: helpers.length * 2, nextShot: Date.now() + 1000 };
+        scene.add(p);
+        helpers.push(p);
+      }
+
+      document.getElementById('buyPanzer').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für einen Helfer-Panzer.'); return; }
+        minerals = minerals - 50;
+        helperCount = helperCount + 1;
+        createHelper();
+        refresh();
+        setMsg('Helfer-Panzer gekauft! Er dreht sich um deinen Panzer und schießt.');
+      });
+
       function createHeli() {
         var h = new THREE.Group();
         addPart(h, 0, 0, 0, 0x3b7ddd, 1.4, 0.9, 2.4);
@@ -384,6 +407,24 @@
         if (keys['s'] || keys['arrowdown']) tank.position.z += speed;
         if (keys['a'] || keys['arrowleft']) tank.position.x -= speed;
         if (keys['d'] || keys['arrowright']) tank.position.x += speed;
+
+        for (var pi = 0; pi < helpers.length; pi++) {
+          var hp = helpers[pi];
+          hp.userData.angle += 0.025;
+          var a = hp.userData.angle;
+          hp.position.set(tank.position.x + Math.sin(a) * 1.8, 0, tank.position.z + Math.cos(a) * 1.8);
+          hp.rotation.y = 0;
+          if (Date.now() >= hp.userData.nextShot) {
+            hp.userData.nextShot = Date.now() + 2000;
+            var hpb = new THREE.Mesh(
+              new THREE.BoxGeometry(0.35, 0.35, 0.8),
+              new THREE.MeshLambertMaterial({ color: 0x8cff66 })
+            );
+            hpb.position.set(hp.position.x, 1.5, hp.position.z - 2.0);
+            scene.add(hpb);
+            bullets.push(hpb);
+          }
+        }
 
         for (var hi = 0; hi < helis.length; hi++) {
           var h = helis[hi];
