@@ -42,6 +42,7 @@
     Mineralien: <span id="minerals">50</span><br>
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
     Gegner: <span id="enemyHp">100</span> Leben<br>
+    Raketen: <span id="rockets">0</span><br>
     <small>Wer zuerst 0 Leben hat, verliert.</small>
   </div>
 
@@ -66,7 +67,7 @@
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
 
-  <div id="hint" class="panel">W/A/S/D = fahren, Maus ziehen = umschauen, Leertaste = schießen</div>
+  <div id="hint" class="panel">W/A/S/D = fahren, Maus ziehen = umschauen, Leertaste = schießen, R = Rakete</div>
   <div id="status" class="panel">Startet...</div>
   <div id="errbox"></div>
 
@@ -206,7 +207,7 @@
       }
       addPart(tank, 0, 0, 0, 0x556b2f, 3.2, 1, 4.2);
       addPart(tank, 0, 1, -0.2, 0x6b8e23, 2, 0.8, 2.2);
-      addPart(tank, 0, 1.2, 1.8, 0x445522, 0.5, 0.5, 2.4);
+      addPart(tank, 0, 1.2, -2.0, 0x445522, 0.5, 0.5, 2.4);
       addPart(tank, -1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       addPart(tank, 1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       tank.position.set(0, 0, 6);
@@ -234,9 +235,11 @@
       var enemyMaxHp = 100;
       var enemyHp = 100;
       var wallCount = 0;
+      var rocketCount = 0;
       var mineralsEl = document.getElementById('minerals');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
+      var rocketsEl = document.getElementById('rockets');
       var levelEl = document.getElementById('level');
       var nameEl = document.getElementById('levelName');
       var msgEl = document.getElementById('msg');
@@ -246,6 +249,7 @@
         if (mineralsEl) mineralsEl.textContent = minerals;
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
+        if (rocketsEl) rocketsEl.textContent = rocketCount;
         if (levelEl) levelEl.textContent = level;
         if (nameEl) nameEl.textContent = levelInfo().name;
       }
@@ -265,10 +269,26 @@
           new THREE.BoxGeometry(0.4, 0.4, 0.8),
           new THREE.MeshLambertMaterial({ color: 0xffdd33 })
         );
-        bullet.position.set(tank.position.x, 1.5, tank.position.z - 2.5);
+        bullet.position.set(tank.position.x, 1.5, tank.position.z - 3.3);
         scene.add(bullet);
         bullets.push(bullet);
         setMsg('Schuss! Deine Kämpfer machen 50 Schaden.');
+      }
+
+      function fireRocket() {
+        if (rocketCount <= 0) { setMsg('Kauf erst eine Rakete im Shop (50 Mineralien).'); return; }
+        if (enemyHp <= 0 || playerHp <= 0) return;
+        rocketCount = rocketCount - 1;
+        var rocket = new THREE.Mesh(
+          new THREE.BoxGeometry(0.6, 0.6, 1.6),
+          new THREE.MeshLambertMaterial({ color: 0xff6622 })
+        );
+        rocket.position.set(tank.position.x, 1.8, tank.position.z - 3.3);
+        rocket.userData = { rocket: true };
+        scene.add(rocket);
+        bullets.push(rocket);
+        refresh();
+        setMsg('Rakete gestartet! Noch ' + rocketCount + ' Raketen.');
       }
 
       document.getElementById('buyMauer').addEventListener('click', function () {
@@ -285,7 +305,13 @@
       }
       document.getElementById('buyPanzer').addEventListener('click', function () { askDetail('Ein neuer Panzer'); });
       document.getElementById('buyHeli').addEventListener('click', function () { askDetail('Der Hubschrauber'); });
-      document.getElementById('buyRakete').addEventListener('click', function () { askDetail('Die Rakete'); });
+      document.getElementById('buyRakete').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Rakete.'); return; }
+        minerals = minerals - 50;
+        rocketCount = rocketCount + 1;
+        refresh();
+        setMsg('Rakete gekauft! Drücke R zum Abfeuern. Du hast ' + rocketCount + ' Raketen.');
+      });
 
       var keys = {};
       window.addEventListener('keydown', function (e) {
@@ -296,6 +322,9 @@
         }
         if (e.key.toLowerCase() === 'g') {
           setMsg('Du hast G gedrückt! Was soll jetzt passieren? Schreib es mir.');
+        }
+        if (e.key.toLowerCase() === 'r') {
+          fireRocket();
         }
       });
       window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
@@ -329,7 +358,7 @@
 
         for (var i = bullets.length - 1; i >= 0; i--) {
           var b = bullets[i];
-          b.position.z -= 0.4;
+          b.position.z -= (b.userData && b.userData.rocket) ? 0.9 : 0.4;
           var hit = b.position.z < bunker.position.z + 2.2 &&
                     Math.abs(b.position.x - bunker.position.x) < 2.2 &&
                     b.position.y < 4;
