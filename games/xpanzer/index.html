@@ -42,6 +42,7 @@
     Mineralien: <span id="minerals">50</span><br>
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
     Gegner: <span id="enemyHp">100</span> Leben<br>
+    Waffe: <span id="weapon">Kanone</span><br>
     Raketen: <span id="rockets">0</span><br>
     Hubschrauber: <span id="heli">0</span><br>
     Helfer-Panzer: <span id="helper">0</span><br>
@@ -50,6 +51,10 @@
 
   <div id="shop" class="panel">
     <h3>Shop</h3>
+    <div class="item">
+      <button id="buyFlamme">Flammenwerfer kaufen (50)</button>
+      <div class="price">Upgrade für deine Waffe: Leertaste schießt Flammen.</div>
+    </div>
     <div class="item">
       <button id="buyMauer">Mauer kaufen (50)</button>
       <div class="price">Stellt eine Mauer vor deinen Panzer.</div>
@@ -69,7 +74,7 @@
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
 
-  <div id="hint" class="panel">W/A/S/D = fahren, X = Kanone drehen, Leertaste = schießen, R = Rakete, Maus ziehen = umschauen</div>
+  <div id="hint" class="panel">W/S = fahren, A/D = Kurven, X = Kanone drehen, Leertaste = schießen, R = Rakete</div>
   <div id="status" class="panel">Startet...</div>
   <div id="errbox"></div>
 
@@ -213,6 +218,8 @@
       tank.add(cannonGroup);
       addPart(cannonGroup, 0, 0, 0, 0x6b8e23, 2, 0.8, 2.2);
       addPart(cannonGroup, 0, 0.2, -1.8, 0x445522, 0.5, 0.5, 2.4);
+      var flameNozzle = addPart(cannonGroup, 0, 0.2, -3.1, 0xff6600, 0.7, 0.7, 0.5);
+      flameNozzle.visible = false;
       addPart(tank, -1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       addPart(tank, 1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       tank.position.set(0, 0, 6);
@@ -241,12 +248,14 @@
       var enemyMaxHp = 100;
       var enemyHp = 100;
       var wallCount = 0;
+      var flameLevel = 0;
       var rocketCount = 0;
       var heliCount = 0;
       var helis = [];
       var helperCount = 0;
       var helpers = [];
       var mineralsEl = document.getElementById('minerals');
+      var weaponEl = document.getElementById('weapon');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var rocketsEl = document.getElementById('rockets');
@@ -264,6 +273,7 @@
         if (rocketsEl) rocketsEl.textContent = rocketCount;
         if (heliEl) heliEl.textContent = heliCount;
         if (helperEl) helperEl.textContent = helperCount;
+        if (weaponEl) weaponEl.textContent = flameLevel > 0 ? 'Flammenwerfer' : 'Kanone';
         if (levelEl) levelEl.textContent = level;
         if (nameEl) nameEl.textContent = levelInfo().name;
       }
@@ -278,19 +288,32 @@
 
       var bullets = [];
       var cannonAngle = 0;
-      function cannonDir() { return { x: -Math.sin(cannonAngle), z: -Math.cos(cannonAngle) }; }
+      var tankHeading = 0;
+      function cannonDir() {
+        var lx = -Math.sin(cannonAngle);
+        var lz = -Math.cos(cannonAngle);
+        var ch = Math.cos(tankHeading);
+        var sh = Math.sin(tankHeading);
+        return { x: lx * ch + lz * sh, z: -lx * sh + lz * ch };
+      }
       function shoot() {
         if (enemyHp <= 0 || playerHp <= 0) return;
-        var bullet = new THREE.Mesh(
-          new THREE.BoxGeometry(0.4, 0.4, 0.8),
-          new THREE.MeshLambertMaterial({ color: 0xffdd33 })
-        );
         var d = cannonDir();
+        var isFlame = flameLevel > 0;
+        var bullet = new THREE.Mesh(
+          isFlame ? new THREE.BoxGeometry(1.1, 1.1, 2.2) : new THREE.BoxGeometry(0.4, 0.4, 0.8),
+          new THREE.MeshBasicMaterial({ color: isFlame ? 0xff5500 : 0xffdd33 })
+        );
         bullet.position.set(tank.position.x + d.x * 3.3, 1.5, tank.position.z + d.z * 3.3);
-        bullet.userData = { vx: d.x * 0.4, vz: d.z * 0.4 };
+        bullet.userData = {
+          vx: d.x * (isFlame ? 0.7 : 0.4),
+          vz: d.z * (isFlame ? 0.7 : 0.4),
+          flame: isFlame,
+          life: isFlame ? 26 : 999
+        };
         scene.add(bullet);
         bullets.push(bullet);
-        setMsg('Schuss! Deine Kämpfer machen 50 Schaden.');
+        setMsg(isFlame ? 'Flammenwerfer! Deine Kämpfer machen 50 Schaden.' : 'Schuss! Deine Kämpfer machen 50 Schaden.');
       }
 
       function fireRocket() {
@@ -309,6 +332,16 @@
         refresh();
         setMsg('Rakete gestartet! Noch ' + rocketCount + ' Raketen.');
       }
+
+      document.getElementById('buyFlamme').addEventListener('click', function () {
+        if (flameLevel > 0) { setMsg('Du hast den Flammenwerfer schon!'); return; }
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für den Flammenwerfer.'); return; }
+        minerals = minerals - 50;
+        flameLevel = flameLevel + 1;
+        flameNozzle.visible = true;
+        refresh();
+        setMsg('Flammenwerfer eingebaut! Drücke die Leertaste für Flammen (50 Schaden).');
+      });
 
       document.getElementById('buyMauer').addEventListener('click', function () {
         if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Mauer.'); return; }
@@ -417,22 +450,16 @@
         var speed = 0.12;
         if (keys['x']) cannonAngle += 0.035;
         cannonGroup.rotation.y = cannonAngle;
-        // Fahrrichtung richtet sich nach der Kamera: W ist immer nach vorne auf dem Bildschirm
-        var fx = tank.position.x - camera.position.x;
-        var fz = tank.position.z - camera.position.z;
-        var flen = Math.hypot(fx, fz) || 1;
-        fx /= flen;
-        fz /= flen;
-        var rx = -fz;
-        var rz = fx;
-        var mx = 0;
-        var mz = 0;
-        if (keys['w'] || keys['arrowup']) { mx += fx; mz += fz; }
-        if (keys['s'] || keys['arrowdown']) { mx -= fx; mz -= fz; }
-        if (keys['d'] || keys['arrowright']) { mx += rx; mz += rz; }
-        if (keys['a'] || keys['arrowleft']) { mx -= rx; mz -= rz; }
-        tank.position.x += mx * speed;
-        tank.position.z += mz * speed;
+        // A/D lenkt den Panzer, W/S faehrt in die Richtung, in die er zeigt
+        var turning = false;
+        if (keys['a'] || keys['arrowleft']) { tankHeading += 0.045; turning = true; }
+        if (keys['d'] || keys['arrowright']) { tankHeading -= 0.045; turning = true; }
+        tank.rotation.y = tankHeading;
+        if (turning) camAngle += (tankHeading - camAngle) * 0.12;
+        var fx = -Math.sin(tankHeading);
+        var fz = -Math.cos(tankHeading);
+        if (keys['w'] || keys['arrowup']) { tank.position.x += fx * speed; tank.position.z += fz * speed; }
+        if (keys['s'] || keys['arrowdown']) { tank.position.x -= fx * speed; tank.position.z -= fz * speed; }
 
         for (var pi = 0; pi < helpers.length; pi++) {
           var hp = helpers[pi];
@@ -477,6 +504,17 @@
           var vz = (b.userData && b.userData.vz !== undefined) ? b.userData.vz : -0.4;
           b.position.x += vx;
           b.position.z += vz;
+          if (b.userData && b.userData.flame) {
+            b.userData.life = b.userData.life - 1;
+            b.material.color.setHex(b.userData.life % 2 === 0 ? 0xff5500 : 0xffcc22);
+            var fs = 1 + Math.sin(Date.now() * 0.03) * 0.15;
+            b.scale.set(fs, fs, 1);
+            if (b.userData.life <= 0) {
+              scene.remove(b);
+              bullets.splice(i, 1);
+              continue;
+            }
+          }
           var hit = b.position.z < bunker.position.z + 2.2 &&
                     Math.abs(b.position.x - bunker.position.x) < 2.2;
           if (hit) {
@@ -515,6 +553,13 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
+      window.XPdebug = function () {
+        return {
+          x: tank.position.x, z: tank.position.z,
+          heading: tankHeading, cannon: cannonAngle,
+          cam: camAngle, dir: cannonDir(), flame: flameLevel
+        };
+      };
       applyLevel();
       window.XPstatus('3D laeuft');
       update();
