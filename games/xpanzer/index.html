@@ -69,7 +69,7 @@
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
 
-  <div id="hint" class="panel">W/A/S/D = fahren, Maus ziehen = umschauen, Leertaste = schießen, R = Rakete</div>
+  <div id="hint" class="panel">W/A/S/D = fahren, X = Kanone drehen, Leertaste = schießen, R = Rakete, Maus ziehen = umschauen</div>
   <div id="status" class="panel">Startet...</div>
   <div id="errbox"></div>
 
@@ -208,8 +208,11 @@
         return m;
       }
       addPart(tank, 0, 0, 0, 0x556b2f, 3.2, 1, 4.2);
-      addPart(tank, 0, 1, -0.2, 0x6b8e23, 2, 0.8, 2.2);
-      addPart(tank, 0, 1.2, -2.0, 0x445522, 0.5, 0.5, 2.4);
+      var cannonGroup = new THREE.Group();
+      cannonGroup.position.set(0, 1, -0.2);
+      tank.add(cannonGroup);
+      addPart(cannonGroup, 0, 0, 0, 0x6b8e23, 2, 0.8, 2.2);
+      addPart(cannonGroup, 0, 0.2, -1.8, 0x445522, 0.5, 0.5, 2.4);
       addPart(tank, -1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       addPart(tank, 1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       tank.position.set(0, 0, 6);
@@ -274,13 +277,17 @@
       }
 
       var bullets = [];
+      var cannonAngle = 0;
+      function cannonDir() { return { x: -Math.sin(cannonAngle), z: -Math.cos(cannonAngle) }; }
       function shoot() {
         if (enemyHp <= 0 || playerHp <= 0) return;
         var bullet = new THREE.Mesh(
           new THREE.BoxGeometry(0.4, 0.4, 0.8),
           new THREE.MeshLambertMaterial({ color: 0xffdd33 })
         );
-        bullet.position.set(tank.position.x, 1.5, tank.position.z - 3.3);
+        var d = cannonDir();
+        bullet.position.set(tank.position.x + d.x * 3.3, 1.5, tank.position.z + d.z * 3.3);
+        bullet.userData = { vx: d.x * 0.4, vz: d.z * 0.4 };
         scene.add(bullet);
         bullets.push(bullet);
         setMsg('Schuss! Deine Kämpfer machen 50 Schaden.');
@@ -294,8 +301,9 @@
           new THREE.BoxGeometry(0.6, 0.6, 1.6),
           new THREE.MeshLambertMaterial({ color: 0xff6622 })
         );
-        rocket.position.set(tank.position.x, 1.8, tank.position.z - 3.3);
-        rocket.userData = { rocket: true };
+        var rd = cannonDir();
+        rocket.position.set(tank.position.x + rd.x * 3.3, 1.8, tank.position.z + rd.z * 3.3);
+        rocket.userData = { rocket: true, vx: rd.x * 0.9, vz: rd.z * 0.9 };
         scene.add(rocket);
         bullets.push(rocket);
         refresh();
@@ -379,6 +387,9 @@
         if (e.key.toLowerCase() === 'r') {
           fireRocket();
         }
+        if (e.key.toLowerCase() === 'x') {
+          cannonAngle += 0.3;
+        }
       });
       window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
 
@@ -404,6 +415,8 @@
 
       function update() {
         var speed = 0.12;
+        if (keys['x']) cannonAngle += 0.035;
+        cannonGroup.rotation.y = cannonAngle;
         // Fahrrichtung richtet sich nach der Kamera: W ist immer nach vorne auf dem Bildschirm
         var fx = tank.position.x - camera.position.x;
         var fz = tank.position.z - camera.position.z;
@@ -460,7 +473,10 @@
 
         for (var i = bullets.length - 1; i >= 0; i--) {
           var b = bullets[i];
-          b.position.z -= (b.userData && b.userData.rocket) ? 0.9 : 0.4;
+          var vx = (b.userData && b.userData.vx !== undefined) ? b.userData.vx : 0;
+          var vz = (b.userData && b.userData.vz !== undefined) ? b.userData.vz : -0.4;
+          b.position.x += vx;
+          b.position.z += vz;
           var hit = b.position.z < bunker.position.z + 2.2 &&
                     Math.abs(b.position.x - bunker.position.x) < 2.2;
           if (hit) {
@@ -478,7 +494,7 @@
             }
             continue;
           }
-          if (b.position.z < -40) {
+          if (b.position.z < -40 || b.position.x < -40 || b.position.x > 40) {
             scene.remove(b);
             bullets.splice(i, 1);
           }
