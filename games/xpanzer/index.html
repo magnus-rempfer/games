@@ -43,6 +43,7 @@
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
     Gegner: <span id="enemyHp">100</span> Leben<br>
     Raketen: <span id="rockets">0</span><br>
+    Hubschrauber: <span id="heli">0</span><br>
     <small>Wer zuerst 0 Leben hat, verliert.</small>
   </div>
 
@@ -236,10 +237,13 @@
       var enemyHp = 100;
       var wallCount = 0;
       var rocketCount = 0;
+      var heliCount = 0;
+      var helis = [];
       var mineralsEl = document.getElementById('minerals');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var rocketsEl = document.getElementById('rockets');
+      var heliEl = document.getElementById('heli');
       var levelEl = document.getElementById('level');
       var nameEl = document.getElementById('levelName');
       var msgEl = document.getElementById('msg');
@@ -250,6 +254,7 @@
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (rocketsEl) rocketsEl.textContent = rocketCount;
+        if (heliEl) heliEl.textContent = heliCount;
         if (levelEl) levelEl.textContent = level;
         if (nameEl) nameEl.textContent = levelInfo().name;
       }
@@ -304,7 +309,31 @@
         setMsg(name + ' gibt es noch nicht. Was soll es können und wie viel soll es kosten?');
       }
       document.getElementById('buyPanzer').addEventListener('click', function () { askDetail('Ein neuer Panzer'); });
-      document.getElementById('buyHeli').addEventListener('click', function () { askDetail('Der Hubschrauber'); });
+      function createHeli() {
+        var h = new THREE.Group();
+        addPart(h, 0, 0, 0, 0x3b7ddd, 1.4, 0.9, 2.4);
+        addPart(h, 0, 0.4, -0.6, 0x9fd8ff, 1.0, 0.6, 1.0);
+        addPart(h, 0, 0.2, 2.0, 0x3b7ddd, 0.4, 0.4, 2.0);
+        var rotor = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2, 0.12, 0.35),
+          new THREE.MeshLambertMaterial({ color: 0x333333 })
+        );
+        rotor.position.set(0, 1.15, 0);
+        h.add(rotor);
+        h.userData = { rotor: rotor, timer: 0, offset: helis.length * 3 - 1.5 };
+        h.position.set(tank.position.x + h.userData.offset, 6.5, tank.position.z - 2);
+        scene.add(h);
+        helis.push(h);
+      }
+
+      document.getElementById('buyHeli').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für einen Hubschrauber.'); return; }
+        minerals = minerals - 50;
+        heliCount = heliCount + 1;
+        createHeli();
+        refresh();
+        setMsg('Hubschrauber gekauft! Er fliegt über dir und schießt automatisch.');
+      });
       document.getElementById('buyRakete').addEventListener('click', function () {
         if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Rakete.'); return; }
         minerals = minerals - 50;
@@ -356,12 +385,30 @@
         if (keys['a'] || keys['arrowleft']) tank.position.x -= speed;
         if (keys['d'] || keys['arrowright']) tank.position.x += speed;
 
+        for (var hi = 0; hi < helis.length; hi++) {
+          var h = helis[hi];
+          h.position.x = tank.position.x + h.userData.offset;
+          h.position.z = tank.position.z - 2;
+          h.position.y = 6.5 + Math.sin(Date.now() * 0.004 + hi) * 0.25;
+          h.userData.rotor.rotation.y += 0.45;
+          if (!h.userData.nextShot) h.userData.nextShot = Date.now() + 1200;
+          if (Date.now() >= h.userData.nextShot) {
+            h.userData.nextShot = Date.now() + 1800;
+            var hb = new THREE.Mesh(
+              new THREE.BoxGeometry(0.35, 0.35, 0.8),
+              new THREE.MeshLambertMaterial({ color: 0x66e0ff })
+            );
+            hb.position.set(h.position.x, 2.5, h.position.z - 1.2);
+            scene.add(hb);
+            bullets.push(hb);
+          }
+        }
+
         for (var i = bullets.length - 1; i >= 0; i--) {
           var b = bullets[i];
           b.position.z -= (b.userData && b.userData.rocket) ? 0.9 : 0.4;
           var hit = b.position.z < bunker.position.z + 2.2 &&
-                    Math.abs(b.position.x - bunker.position.x) < 2.2 &&
-                    b.position.y < 4;
+                    Math.abs(b.position.x - bunker.position.x) < 2.2;
           if (hit) {
             scene.remove(b);
             bullets.splice(i, 1);
