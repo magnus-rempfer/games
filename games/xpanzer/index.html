@@ -214,6 +214,7 @@
       addPart(tank, 1.7, 0, 0, 0x444444, 0.4, 0.8, 4.4);
       tank.position.set(0, 0, 6);
       scene.add(tank);
+      window.XPtank = tank;
 
       var levelData = window.XP_LEVELS;
       function levelInfo() {
@@ -403,10 +404,22 @@
 
       function update() {
         var speed = 0.12;
-        if (keys['w'] || keys['arrowup']) tank.position.z -= speed;
-        if (keys['s'] || keys['arrowdown']) tank.position.z += speed;
-        if (keys['a'] || keys['arrowleft']) tank.position.x -= speed;
-        if (keys['d'] || keys['arrowright']) tank.position.x += speed;
+        // Fahrrichtung richtet sich nach der Kamera: W ist immer nach vorne auf dem Bildschirm
+        var fx = tank.position.x - camera.position.x;
+        var fz = tank.position.z - camera.position.z;
+        var flen = Math.hypot(fx, fz) || 1;
+        fx /= flen;
+        fz /= flen;
+        var rx = -fz;
+        var rz = fx;
+        var mx = 0;
+        var mz = 0;
+        if (keys['w'] || keys['arrowup']) { mx += fx; mz += fz; }
+        if (keys['s'] || keys['arrowdown']) { mx -= fx; mz -= fz; }
+        if (keys['d'] || keys['arrowright']) { mx += rx; mz += rz; }
+        if (keys['a'] || keys['arrowleft']) { mx -= rx; mz -= rz; }
+        tank.position.x += mx * speed;
+        tank.position.z += mz * speed;
 
         for (var pi = 0; pi < helpers.length; pi++) {
           var hp = helpers[pi];
