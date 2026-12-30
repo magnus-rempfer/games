@@ -214,6 +214,16 @@
       addBlock(-16, 0, 12, 0x8b6a4a, 2, 2, 2);
       addBlock(-16, 2, 12, 0x6ab05a, 2, 2, 2);
 
+      function addTree(x, z) {
+        addBlock(x, 0, z, 0x8b5a2b, 1.2, 2, 1.2);
+        addBlock(x, 2, z, 0x2f8f2f, 2.6, 2.2, 2.6);
+        addBlock(x, 4.2, z, 0x2a7a2a, 1.6, 1.4, 1.6);
+      }
+      addTree(-10, 6);
+      addTree(10, 6);
+      addTree(-14, -2);
+      addTree(14, -4);
+
       var tank = new THREE.Group();
       function addPart(group, x, y, z, color, sx, sy, sz) {
         var geo = new THREE.BoxGeometry(sx, sy, sz);
