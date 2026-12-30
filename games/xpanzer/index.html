@@ -44,6 +44,7 @@
     Gegner: <span id="enemyHp">100</span> Leben<br>
     Waffe: <span id="weapon">Kanone</span><br>
     Raketen: <span id="rockets">0</span><br>
+    Nukes: <span id="nukes">0</span><br>
     Hubschrauber: <span id="heli">0</span><br>
     Helfer-Panzer: <span id="helper">0</span><br>
     <small>Wer zuerst 0 Leben hat, verliert.</small>
@@ -71,10 +72,14 @@
       <button id="buyRakete">Raketen kaufen (50)</button>
       <div class="price">50 Mineralien • danach Taste R drücken</div>
     </div>
+    <div class="item">
+      <button id="buyNuke">Nuklearrakete kaufen (50)</button>
+      <div class="price">50 Mineralien • danach Taste N drücken</div>
+    </div>
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
 
-  <div id="hint" class="panel">W/S = fahren, A/D = Kurven, X = Kanone drehen, Leertaste = schießen, R = Rakete</div>
+  <div id="hint" class="panel">W/S = fahren, A/D = Kurven, X = Kanone drehen, Leertaste = schießen, R = Rakete, N = Nuklearrakete</div>
   <div id="status" class="panel">Startet...</div>
   <div id="errbox"></div>
 
@@ -250,6 +255,7 @@
       var wallCount = 0;
       var flameLevel = 0;
       var rocketCount = 0;
+      var nukeCount = 0;
       var heliCount = 0;
       var helis = [];
       var helperCount = 0;
@@ -259,6 +265,7 @@
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var rocketsEl = document.getElementById('rockets');
+      var nukesEl = document.getElementById('nukes');
       var heliEl = document.getElementById('heli');
       var helperEl = document.getElementById('helper');
       var levelEl = document.getElementById('level');
@@ -271,6 +278,7 @@
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (rocketsEl) rocketsEl.textContent = rocketCount;
+        if (nukesEl) nukesEl.textContent = nukeCount;
         if (heliEl) heliEl.textContent = heliCount;
         if (helperEl) helperEl.textContent = helperCount;
         if (weaponEl) weaponEl.textContent = flameLevel > 0 ? 'Flammenwerfer' : 'Kanone';
@@ -331,6 +339,23 @@
         bullets.push(rocket);
         refresh();
         setMsg('Rakete gestartet! Noch ' + rocketCount + ' Raketen.');
+      }
+
+      function fireNuke() {
+        if (nukeCount <= 0) { setMsg('Kauf erst eine Nuklearrakete im Shop (50 Mineralien).'); return; }
+        if (enemyHp <= 0 || playerHp <= 0) return;
+        nukeCount = nukeCount - 1;
+        var nuke = new THREE.Mesh(
+          new THREE.SphereGeometry(1.1, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0x66ff55 })
+        );
+        var nd = cannonDir();
+        nuke.position.set(tank.position.x + nd.x * 3.5, 2.0, tank.position.z + nd.z * 3.5);
+        nuke.userData = { nuke: true, vx: nd.x * 0.35, vz: nd.z * 0.35 };
+        scene.add(nuke);
+        bullets.push(nuke);
+        refresh();
+        setMsg('Nuklearrakete gestartet! Noch ' + nukeCount + ' Nukes.');
       }
 
       document.getElementById('buyFlamme').addEventListener('click', function () {
@@ -406,6 +431,13 @@
         refresh();
         setMsg('Rakete gekauft! Drücke R zum Abfeuern. Du hast ' + rocketCount + ' Raketen.');
       });
+      document.getElementById('buyNuke').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Nuklearrakete.'); return; }
+        minerals = minerals - 50;
+        nukeCount = nukeCount + 1;
+        refresh();
+        setMsg('Nuklearrakete gekauft! Drücke N zum Abfeuern. Du hast ' + nukeCount + ' Nukes.');
+      });
 
       var keys = {};
       window.addEventListener('keydown', function (e) {
@@ -419,6 +451,9 @@
         }
         if (e.key.toLowerCase() === 'r') {
           fireRocket();
+        }
+        if (e.key.toLowerCase() === 'n') {
+          fireNuke();
         }
         if (e.key.toLowerCase() === 'x') {
           cannonAngle += 0.3;
@@ -518,17 +553,30 @@
           var hit = b.position.z < bunker.position.z + 2.2 &&
                     Math.abs(b.position.x - bunker.position.x) < 2.2;
           if (hit) {
+            var hitX = b.position.x;
+            var hitZ = b.position.z;
+            var isNuke = b.userData && b.userData.nuke;
             scene.remove(b);
             bullets.splice(i, 1);
-            enemyHp = Math.max(0, enemyHp - 50);
+            var boomDmg = isNuke ? 300 : 50;
+            enemyHp = Math.max(0, enemyHp - boomDmg);
+            if (isNuke) {
+              var boom = new THREE.Mesh(
+                new THREE.SphereGeometry(2.8, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0xaaff66, transparent: true, opacity: 0.75 })
+              );
+              boom.position.set(hitX, 2, hitZ);
+              scene.add(boom);
+              setTimeout(function () { scene.remove(boom); }, 500);
+            }
             refresh();
             if (enemyHp <= 0) {
               minerals = minerals + 20;
               level = level + 1;
               applyLevel();
-              setMsg('Level ' + (level - 1) + ' geschafft! +20 Mineralien. Jetzt ' + levelInfo().name + ' mit ' + enemyMaxHp + ' Leben.');
+              setMsg((isNuke ? 'Nuklearrakete! ' : '') + 'Level ' + (level - 1) + ' geschafft! +20 Mineralien. Jetzt ' + levelInfo().name + ' mit ' + enemyMaxHp + ' Leben.');
             } else {
-              setMsg('Treffer! Der Bunker hat noch ' + enemyHp + ' Leben.');
+              setMsg(isNuke ? 'Nuklearrakete! 300 Schaden! Der Bunker hat noch ' + enemyHp + ' Leben.' : 'Treffer! Der Bunker hat noch ' + enemyHp + ' Leben.');
             }
             continue;
           }
