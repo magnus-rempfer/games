@@ -224,6 +224,14 @@
       addTree(-14, -2);
       addTree(14, -4);
 
+      function addHouse(x, z, color) {
+        addBlock(x, 0, z, color, 4, 3, 4);
+        addBlock(x, 3, z, 0x8b4a2b, 4, 1, 4);
+        addBlock(x, 0, z + 2.1, 0x664422, 1, 2, 0.2);
+      }
+      addHouse(-20, -6, 0xd8c49a);
+      addHouse(20, -8, 0xb7d7e8);
+
       var tank = new THREE.Group();
       function addPart(group, x, y, z, color, sx, sy, sz) {
         var geo = new THREE.BoxGeometry(sx, sy, sz);
