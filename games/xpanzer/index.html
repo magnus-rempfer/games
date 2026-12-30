@@ -74,7 +74,7 @@
     </div>
     <div class="item">
       <button id="buyNuke">Nuklearrakete kaufen (50)</button>
-      <div class="price">50 Mineralien • danach Taste N drücken</div>
+      <div class="price">50 Mineralien • 1200 Schaden • für immer</div>
     </div>
     <div id="msg">Drücke die Leertaste zum Schießen.</div>
   </div>
@@ -255,7 +255,7 @@
       var wallCount = 0;
       var flameLevel = 0;
       var rocketCount = 0;
-      var nukeCount = 0;
+      var nukeOwned = false;
       var heliCount = 0;
       var helis = [];
       var helperCount = 0;
@@ -278,7 +278,7 @@
         if (playerHpEl) playerHpEl.textContent = playerHp;
         if (enemyHpEl) enemyHpEl.textContent = enemyHp;
         if (rocketsEl) rocketsEl.textContent = rocketCount;
-        if (nukesEl) nukesEl.textContent = nukeCount;
+        if (nukesEl) nukesEl.textContent = nukeOwned ? 'für immer' : '0';
         if (heliEl) heliEl.textContent = heliCount;
         if (helperEl) helperEl.textContent = helperCount;
         if (weaponEl) weaponEl.textContent = flameLevel > 0 ? 'Flammenwerfer' : 'Kanone';
@@ -342,9 +342,8 @@
       }
 
       function fireNuke() {
-        if (nukeCount <= 0) { setMsg('Kauf erst eine Nuklearrakete im Shop (50 Mineralien).'); return; }
+        if (!nukeOwned) { setMsg('Kauf erst die Nuklearrakete im Shop (50 Mineralien).'); return; }
         if (enemyHp <= 0 || playerHp <= 0) return;
-        nukeCount = nukeCount - 1;
         var nuke = new THREE.Mesh(
           new THREE.SphereGeometry(1.1, 10, 10),
           new THREE.MeshBasicMaterial({ color: 0x66ff55 })
@@ -354,8 +353,7 @@
         nuke.userData = { nuke: true, vx: nd.x * 0.35, vz: nd.z * 0.35 };
         scene.add(nuke);
         bullets.push(nuke);
-        refresh();
-        setMsg('Nuklearrakete gestartet! Noch ' + nukeCount + ' Nukes.');
+        setMsg('Nuklearrakete gestartet! (für immer, 1200 Schaden)');
       }
 
       document.getElementById('buyFlamme').addEventListener('click', function () {
@@ -432,11 +430,12 @@
         setMsg('Rakete gekauft! Drücke R zum Abfeuern. Du hast ' + rocketCount + ' Raketen.');
       });
       document.getElementById('buyNuke').addEventListener('click', function () {
+        if (nukeOwned) { setMsg('Du hast die Nuklearrakete schon für immer!'); return; }
         if (minerals < 50) { setMsg('Nicht genug Mineralien für eine Nuklearrakete.'); return; }
         minerals = minerals - 50;
-        nukeCount = nukeCount + 1;
+        nukeOwned = true;
         refresh();
-        setMsg('Nuklearrakete gekauft! Drücke N zum Abfeuern. Du hast ' + nukeCount + ' Nukes.');
+        setMsg('Nuklearrakete gekauft! Drücke N zum Abfeuern. Du hast sie für immer (1200 Schaden).');
       });
 
       var keys = {};
@@ -558,7 +557,7 @@
             var isNuke = b.userData && b.userData.nuke;
             scene.remove(b);
             bullets.splice(i, 1);
-            var boomDmg = isNuke ? 300 : 50;
+            var boomDmg = isNuke ? 1200 : 50;
             enemyHp = Math.max(0, enemyHp - boomDmg);
             if (isNuke) {
               var boom = new THREE.Mesh(
