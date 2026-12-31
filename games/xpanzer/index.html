@@ -64,6 +64,10 @@
       <div class="price">Panzer-Upgrade: Dein Panzer fährt schneller.</div>
     </div>
     <div class="item">
+      <button id="buyArmor">Panzerung kaufen (50)</button>
+      <div class="price">Panzer-Upgrade: +100 Leben für deinen Panzer.</div>
+    </div>
+    <div class="item">
       <button id="buyMauer">Mauer kaufen (50)</button>
       <div class="price">Stellt eine Mauer vor deinen Panzer.</div>
     </div>
@@ -326,6 +330,7 @@
       var wallCount = 0;
       var flameLevel = 0;
       var turboLevel = 0;
+      var armorLevel = 0;
       var rocketCount = 0;
       var nukeOwned = false;
       var heliCount = 0;
@@ -446,6 +451,15 @@
         turboLevel = turboLevel + 1;
         refresh();
         setMsg('Turbo ' + turboLevel + ' gekauft! Dein Panzer fährt schneller.');
+      });
+
+      document.getElementById('buyArmor').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für Panzerung.'); return; }
+        minerals = minerals - 50;
+        armorLevel = armorLevel + 1;
+        playerHp = playerHp + 100;
+        refresh();
+        setMsg('Panzerung ' + armorLevel + ' gekauft! Dein Panzer hat jetzt ' + playerHp + ' Leben.');
       });
 
       document.getElementById('buyMauer').addEventListener('click', function () {
