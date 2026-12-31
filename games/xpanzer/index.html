@@ -232,6 +232,18 @@
       addHouse(-20, -6, 0xd8c49a);
       addHouse(20, -8, 0xb7d7e8);
 
+      function addHill(x, z, s) {
+        addBlock(x, 0, z, 0x6a8f4a, 6*s, 2*s, 6*s);
+        addBlock(x, 2*s, z, 0x7aa55a, 4*s, 2*s, 4*s);
+        addBlock(x + 2*s, 0, z + 2*s, 0x5f8442, 3*s, 1.5*s, 3*s);
+      }
+      addHill(-30, 25, 1);
+      addHill(35, 20, 1.2);
+      addHill(-45, -35, 1.4);
+      addHill(50, -40, 1);
+      addHill(0, 45, 1.6);
+      addHill(-70, 10, 1.1);
+
       var tank = new THREE.Group();
       function addPart(group, x, y, z, color, sx, sy, sz) {
         var geo = new THREE.BoxGeometry(sx, sy, sz);
@@ -272,7 +284,7 @@
       bunker.position.set(0, 0, -10);
       scene.add(bunker);
 
-      var grid = new THREE.GridHelper(80, 40, 0x99cc88, 0x88bb77);
+      var grid = new THREE.GridHelper(2000, 200, 0x99cc88, 0x88bb77);
       grid.position.y = 0.01;
       scene.add(grid);
 
