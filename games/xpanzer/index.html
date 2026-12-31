@@ -214,10 +214,13 @@
       addBlock(-16, 0, 12, 0x8b6a4a, 2, 2, 2);
       addBlock(-16, 2, 12, 0x6ab05a, 2, 2, 2);
 
+      var flammables = [];
+      var fires = [];
+      function markFlammable(m) { m.userData.flammable = true; m.userData.burning = false; flammables.push(m); return m; }
       function addTree(x, z) {
-        addBlock(x, 0, z, 0x8b5a2b, 1.2, 2, 1.2);
-        addBlock(x, 2, z, 0x2f8f2f, 2.6, 2.2, 2.6);
-        addBlock(x, 4.2, z, 0x2a7a2a, 1.6, 1.4, 1.6);
+        markFlammable(addBlock(x, 0, z, 0x8b5a2b, 1.2, 2, 1.2));
+        markFlammable(addBlock(x, 2, z, 0x2f8f2f, 2.6, 2.2, 2.6));
+        markFlammable(addBlock(x, 4.2, z, 0x2a7a2a, 1.6, 1.4, 1.6));
       }
       addTree(-10, 6);
       addTree(10, 6);
@@ -225,9 +228,9 @@
       addTree(14, -4);
 
       function addHouse(x, z, color) {
-        addBlock(x, 0, z, color, 4, 3, 4);
-        addBlock(x, 3, z, 0x8b4a2b, 4, 1, 4);
-        addBlock(x, 0, z + 2.1, 0x664422, 1, 2, 0.2);
+        markFlammable(addBlock(x, 0, z, color, 4, 3, 4));
+        markFlammable(addBlock(x, 3, z, 0x8b4a2b, 4, 1, 4));
+        markFlammable(addBlock(x, 0, z + 2.1, 0x664422, 1, 2, 0.2));
       }
       addHouse(-20, -6, 0xd8c49a);
       addHouse(20, -8, 0xb7d7e8);
@@ -597,6 +600,16 @@
           }
         }
 
+        for (var fi2 = fires.length - 1; fi2 >= 0; fi2--) {
+          var fr = fires[fi2];
+          fr.userData.life -= 1;
+          fr.position.y += 0.01;
+          fr.material.opacity = Math.max(0, fr.userData.life / 90);
+          var fs2 = 1 + Math.sin(Date.now() * 0.02 + fi2) * 0.15;
+          fr.scale.set(fs2, fs2, fs2);
+          if (fr.userData.life <= 0) { scene.remove(fr); fires.splice(fi2, 1); }
+        }
+
         for (var i = bullets.length - 1; i >= 0; i--) {
           var b = bullets[i];
           var vx = (b.userData && b.userData.vx !== undefined) ? b.userData.vx : 0;
@@ -613,6 +626,34 @@
               bullets.splice(i, 1);
               continue;
             }
+          }
+          var burned = false;
+          if (b.userData && b.userData.flame) {
+            for (var fi = 0; fi < flammables.length; fi++) {
+              var f = flammables[fi];
+              if (f.userData.burning) continue;
+              if (Math.abs(b.position.x - f.position.x) < 1.8 &&
+                  Math.abs(b.position.z - f.position.z) < 1.8 &&
+                  Math.abs(b.position.y - f.position.y) < 2.5) {
+                f.userData.burning = true;
+                f.material.color.setHex(0x333333);
+                var fire = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.9, 8, 8),
+                  new THREE.MeshBasicMaterial({ color: 0xff6622, transparent: true, opacity: 0.8 })
+                );
+                fire.position.set(f.position.x, f.position.y + 0.8, f.position.z);
+                fire.userData.life = 90;
+                scene.add(fire);
+                fires.push(fire);
+                burned = true;
+              }
+            }
+          }
+          if (burned) {
+            scene.remove(b);
+            bullets.splice(i, 1);
+            setMsg('Du hast etwas verbrannt!');
+            continue;
           }
           var hit = b.position.z < bunker.position.z + 2.2 &&
                     Math.abs(b.position.x - bunker.position.x) < 2.2;
