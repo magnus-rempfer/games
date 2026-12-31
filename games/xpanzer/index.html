@@ -45,6 +45,7 @@
     Dein Panzer: <span id="playerHp">100</span> Leben<br>
     Gegner: <span id="enemyHp">100</span> Leben<br>
     Waffe: <span id="weapon">Kanone</span><br>
+    Tempo: <span id="speed">1</span><br>
     Raketen: <span id="rockets">0</span><br>
     Nukes: <span id="nukes">0</span><br>
     Hubschrauber: <span id="heli">0</span><br>
@@ -57,6 +58,10 @@
     <div class="item">
       <button id="buyFlamme">Flammenwerfer kaufen (50)</button>
       <div class="price">Upgrade für deine Waffe: Leertaste schießt Flammen.</div>
+    </div>
+    <div class="item">
+      <button id="buyTurbo">Turbo kaufen (50)</button>
+      <div class="price">Panzer-Upgrade: Dein Panzer fährt schneller.</div>
     </div>
     <div class="item">
       <button id="buyMauer">Mauer kaufen (50)</button>
@@ -320,6 +325,7 @@
       var enemyHp = 100;
       var wallCount = 0;
       var flameLevel = 0;
+      var turboLevel = 0;
       var rocketCount = 0;
       var nukeOwned = false;
       var heliCount = 0;
@@ -328,6 +334,7 @@
       var helpers = [];
       var mineralsEl = document.getElementById('minerals');
       var weaponEl = document.getElementById('weapon');
+      var speedEl = document.getElementById('speed');
       var playerHpEl = document.getElementById('playerHp');
       var enemyHpEl = document.getElementById('enemyHp');
       var rocketsEl = document.getElementById('rockets');
@@ -348,6 +355,7 @@
         if (heliEl) heliEl.textContent = heliCount;
         if (helperEl) helperEl.textContent = helperCount;
         if (weaponEl) weaponEl.textContent = flameLevel > 0 ? 'Flammenwerfer' : 'Kanone';
+        if (speedEl) speedEl.textContent = (1 + turboLevel);
         if (levelEl) levelEl.textContent = level;
         if (nameEl) nameEl.textContent = levelInfo().name;
       }
@@ -430,6 +438,14 @@
         flameNozzle.visible = true;
         refresh();
         setMsg('Flammenwerfer eingebaut! Drücke die Leertaste für Flammen (50 Schaden).');
+      });
+
+      document.getElementById('buyTurbo').addEventListener('click', function () {
+        if (minerals < 50) { setMsg('Nicht genug Mineralien für Turbo.'); return; }
+        minerals = minerals - 50;
+        turboLevel = turboLevel + 1;
+        refresh();
+        setMsg('Turbo ' + turboLevel + ' gekauft! Dein Panzer fährt schneller.');
       });
 
       document.getElementById('buyMauer').addEventListener('click', function () {
@@ -547,7 +563,7 @@
       });
 
       function update() {
-        var speed = 0.12;
+        var speed = 0.12 + turboLevel * 0.06;
         if (keys['x']) cannonAngle += 0.035;
         cannonGroup.rotation.y = cannonAngle;
         // A/D lenkt den Panzer, W/S faehrt in die Richtung, in die er zeigt
