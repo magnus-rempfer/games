@@ -609,6 +609,13 @@
           fr.scale.set(fs2, fs2, fs2);
           if (fr.userData.life <= 0) { scene.remove(fr); fires.splice(fi2, 1); }
         }
+        for (var fb = 0; fb < flammables.length; fb++) {
+          var bb = flammables[fb];
+          if (bb.userData.fall && Math.abs(bb.rotation.z) < 1.3) {
+            bb.rotation.z += bb.userData.fall * bb.userData.fallDir;
+            bb.position.y = Math.max(0.2, bb.position.y - 0.01);
+          }
+        }
 
         for (var i = bullets.length - 1; i >= 0; i--) {
           var b = bullets[i];
@@ -636,6 +643,8 @@
                   Math.abs(b.position.z - f.position.z) < 1.8 &&
                   Math.abs(b.position.y - f.position.y) < 2.5) {
                 f.userData.burning = true;
+                f.userData.fall = 0.02;
+                f.userData.fallDir = (Math.random() > 0.5 ? 1 : -1);
                 f.material.color.setHex(0x333333);
                 var fire = new THREE.Mesh(
                   new THREE.SphereGeometry(0.9, 8, 8),
